@@ -181,7 +181,7 @@ reg_multi_sz() {
 }
 
 # 설정 내용을 바꾸면 올려서, 이미 설치한 Mac 에도 다음 실행 때 다시 적용되게 합니다.
-SETTINGS_VERSION=2
+SETTINGS_VERSION=3
 
 # 한글 글꼴(나눔고딕), 글꼴 대체·연결, macOS 키보드 설정
 ensure_settings() {
@@ -209,6 +209,11 @@ ensure_settings() {
         # ⌘C/⌘V 같은 Command 조합이 윈도우 프로그램 안에서 Ctrl 조합으로 동작하도록
         printf '[HKEY_CURRENT_USER\\Software\\Wine\\Mac Driver]\r\n'
         printf '"LeftCommandIsCtrl"="y"\r\n"RightCommandIsCtrl"="y"\r\n\r\n'
+        # macOS 의 Wine 은 기본으로 글꼴을 부드럽게 그리지 않아 작은 한글이 계단처럼 깨져 보입니다.
+        # 회색조 안티앨리어싱을 켭니다. (서브픽셀 방식은 Retina 화면에서 색 번짐이 생김)
+        printf '[HKEY_CURRENT_USER\\Control Panel\\Desktop]\r\n'
+        printf '"FontSmoothing"="2"\r\n"FontSmoothingType"=dword:00000001\r\n'
+        printf '"FontSmoothingGamma"=dword:00000578\r\n"FontSmoothingOrientation"=dword:00000001\r\n\r\n'
         printf '[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes]\r\n'
         for n in "Dotum" "DotumChe" "Gulim" "GulimChe" "Batang" "BatangChe" "Gungsuh" "Malgun Gothic" \
                  "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕" "MS Shell Dlg" "MS Shell Dlg 2"; do
