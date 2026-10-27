@@ -1,10 +1,8 @@
 import AppKit
 
-/// 상태 표시 · 최초 설치 · 실행 흐름(포털 SSO → 엔진 실행)을 담당하는 메인 창
+/// 상태 표시 · 최초 설치 · 종합정보시스템 실행을 담당하는 메인 창
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let engine: Engine
-    private let probe = GlobalValueProbe()
-    private var portal: PortalWindowController?
     private var status = EngineStatus()
     private var busy = false
     private var holdUntil = Date.distantPast
@@ -15,15 +13,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let progressBar = NSProgressIndicator()
     private var setupButton: NSButton!
     private var launchButton: NSButton!
-    private var directButton: NSButton!
-    private var portalButton: NSButton!
     private var launchOnOpenBox: NSButton!
-    private var autoLoginBox: NSButton!
-    private var toolsButton: NSPopUpButton!
 
     init(engine: Engine) {
         self.engine = engine
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 290),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 250),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = Config.appTitle
@@ -33,7 +27,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         buildUI()
         window.center()
-        NotificationCenter.default.addObserver(self, selector: #selector(syncOptions), name: .settingsChanged, object: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -57,32 +50,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         let setup = NSButton(title: "설치 시작", target: self, action: #selector(setupClicked))
         let launch = NSButton(title: "종합정보시스템 실행", target: self, action: #selector(launchClicked))
-        let direct = NSButton(title: "직접 로그인", target: self, action: #selector(directClicked))
-        direct.toolTip = "포털 SSO 없이 실행합니다. 종합정보시스템 자체 로그인 화면이 뜹니다."
-        let openPortal = NSButton(title: "포털 열기", target: self, action: #selector(portalClicked))
         setupButton = setup
         launchButton = launch
-        directButton = direct
-        portalButton = openPortal
-        let buttons = NSStackView(views: [setup, launch, direct, openPortal])
+        let buttons = NSStackView(views: [setup, launch])
         buttons.orientation = .horizontal
         buttons.spacing = 8
 
         let launchOnOpen = NSButton(checkboxWithTitle: "앱을 열면 바로 종합정보시스템 실행",
-                                    target: self, action: #selector(optionsChanged(_:)))
-        let autoLogin = NSButton(checkboxWithTitle: "포털 자동 로그인 (아이디/비밀번호를 키체인에 저장)",
-                                 target: self, action: #selector(optionsChanged(_:)))
+                                    target: self, action: #selector(launchOnOpenChanged(_:)))
+        launchOnOpen.state = Settings.launchOnOpen ? .on : .off
         launchOnOpenBox = launchOnOpen
-        autoLoginBox = autoLogin
 
         let tools = NSPopUpButton(frame: .zero, pullsDown: true)
-        toolsButton = tools
         tools.addItem(withTitle: "문제 해결")
         let toolItems: [(String, Selector)] = [
             ("엔진 강제 종료", #selector(stopClicked)),
             ("로그 파일 보기", #selector(showLogClicked)),
             ("Wine 설정 열기", #selector(wineConfigClicked)),
-            ("저장된 포털 계정 삭제", #selector(deleteCredentialClicked)),
             ("Wine 환경 초기화…", #selector(resetClicked)),
         ]
         for (name, action) in toolItems {
@@ -91,8 +75,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             tools.menu?.addItem(item)
         }
 
-        let stack = NSStackView(views: [title, statusLabel, detailLabel, progressBar, buttons,
-                                        launchOnOpen, autoLogin, tools])
+        let stack = NSStackView(views: [title, statusLabel, detailLabel, progressBar, buttons, launchOnOpen, tools])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -105,10 +88,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor),
-            detailLabel.widthAnchor.constraint(equalToConstant: 452),
-            progressBar.widthAnchor.constraint(equalToConstant: 452),
+            detailLabel.widthAnchor.constraint(equalToConstant: 432),
+            progressBar.widthAnchor.constraint(equalToConstant: 432),
         ])
-        syncOptions()
     }
 
     // MARK: - 상태
@@ -141,8 +123,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let ready = status.ready
         setupButton.isHidden = ready
         launchButton.isHidden = !ready
-        directButton.isHidden = !ready
-        for button in [setupButton, launchButton, directButton] { button?.isEnabled = !busy }
+        setupButton.isEnabled = !busy
+        launchButton.isEnabled = !busy
         setupButton.keyEquivalent = ready ? "" : "\r"
         launchButton.keyEquivalent = ready ? "\r" : ""
 
@@ -161,7 +143,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         } else if status.running {
             show("종합정보시스템 실행 중", "창이 안 보이면 Dock에서 Wine 아이콘을 눌러 보세요. 이 창은 닫아도 됩니다.")
         } else {
-            show("준비됨", "‘종합정보시스템 실행’을 누르면 포털 로그인(SSO) 후 바로 열립니다.")
+            show("준비됨", "‘종합정보시스템 실행’을 누르면 종합정보시스템 로그인 화면이 뜹니다.")
         }
     }
 
@@ -232,82 +214,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    // MARK: - 실행 흐름
+    // MARK: - 실행
 
-    /// 포털 SSO 로 실행: 로그인 상태면 바로, 아니면 포털 로그인 창을 띄운 뒤 실행합니다.
     @objc private func launchClicked() {
         guard status.ready, !busy else { return }
         setBusy(true)
-        show("로그인 상태 확인 중...", "포털 SSO 정보를 가져오고 있습니다.")
-        probe.fetch { [weak self] globalValue in
-            guard let self = self else { return }
-            self.busy = false
-            if let globalValue = globalValue, GlobalValue.hasSSO(globalValue) {
-                self.launchEngine(globalValue)
-            } else {
-                self.openPortal(waitForLogin: true)
-                self.updateUI()
-            }
-        }
-    }
-
-    @objc private func directClicked() {
-        guard status.ready, !busy else { return }
-        launchEngine(nil)
-    }
-
-    @objc private func portalClicked() {
-        openPortal(waitForLogin: false)
-    }
-
-    private func openPortal(waitForLogin: Bool) {
-        let portal = self.portal ?? makePortal()
-        portal.showWindow(nil)
-        portal.open(waitForLogin ? Config.portalLoginURL : Config.portalHomeURL, waitForLogin: waitForLogin)
-        if waitForLogin {
-            hold("포털에 로그인해 주세요", "로그인하면 종합정보시스템이 자동으로 열립니다.", seconds: 600)
-        }
-    }
-
-    private func makePortal() -> PortalWindowController {
-        let portal = PortalWindowController(userAgent: Config.windowsUserAgent)
-        portal.onLoginFinished = { [weak self] in self?.launchAfterLogin(nil) }
-        portal.onOpenInfoSystem = { [weak self] url in self?.launchAfterLogin(url) }
-        portal.onClose = { [weak self] in
-            self?.portal = nil
-            self?.holdUntil = .distantPast
-            self?.updateUI()
-        }
-        self.portal = portal
-        return portal
-    }
-
-    /// 포털 로그인 직후(또는 포털에서 '종합정보시스템'을 누른 경우) SSO 값을 다시 받아 실행합니다.
-    private func launchAfterLogin(_ url: URL?) {
-        guard !busy else { return }
-        setBusy(true)
-        show("로그인 확인 중...", "포털 SSO 정보를 가져오고 있습니다.")
-        probe.fetch(url) { [weak self] globalValue in
-            guard let self = self else { return }
-            self.busy = false
-            if let globalValue = globalValue, GlobalValue.hasSSO(globalValue) {
-                self.portal?.closeWhenIdle()
-                self.launchEngine(globalValue)
-            } else {
-                self.portal?.setInfo("SSO 정보를 받지 못했습니다. 오른쪽 위 ‘종합정보시스템 실행’을 다시 눌러 보세요.")
-                self.hold("SSO 정보를 받지 못했습니다",
-                          "포털 창에서 다시 시도하거나, ‘직접 로그인’으로 실행해 보세요.", seconds: 60)
-                self.updateUI()
-            }
-        }
-    }
-
-    private func launchEngine(_ globalValue: String?) {
-        setBusy(true)
-        show("종합정보시스템을 여는 중...",
-             globalValue == nil ? "SSO 없이 실행합니다. 종합정보시스템 로그인 화면에서 로그인해 주세요."
-                                : "포털 로그인 정보로 바로 실행합니다.")
-        engine.launch(globalValue: globalValue) { [weak self] error in
+        show("종합정보시스템을 여는 중...", "잠시 후 종합정보시스템 로그인 화면이 뜹니다.")
+        engine.launch { [weak self] error in
             guard let self = self else { return }
             self.busy = false
             if let error = error {
@@ -320,24 +233,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    // MARK: - 옵션
-
-    @objc private func syncOptions() {
-        launchOnOpenBox.state = Settings.launchOnOpen ? .on : .off
-        autoLoginBox.state = Settings.autoLogin == true ? .on : .off
-    }
-
-    @objc private func optionsChanged(_ sender: NSButton) {
-        if sender === launchOnOpenBox {
-            Settings.launchOnOpen = sender.state == .on
-        } else if sender === autoLoginBox {
-            let on = sender.state == .on
-            if !on { Keychain.delete() }
-            Settings.autoLogin = on
-            if on && Keychain.load() == nil {
-                hold("자동 로그인을 켰습니다", "다음 포털 로그인 때 입력한 계정이 키체인에 저장됩니다.")
-            }
-        }
+    @objc private func launchOnOpenChanged(_ sender: NSButton) {
+        Settings.launchOnOpen = sender.state == .on
     }
 
     // MARK: - 문제 해결
@@ -360,12 +257,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func wineConfigClicked() {
         engine.openWineConfig()
-    }
-
-    @objc private func deleteCredentialClicked() {
-        Keychain.delete()
-        Settings.autoLogin = false
-        hold("저장된 포털 계정을 삭제했습니다", "", seconds: 5)
     }
 
     @objc private func resetClicked() {

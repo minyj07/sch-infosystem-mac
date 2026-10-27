@@ -43,6 +43,7 @@ rm -f "$BUILD_DIR"/SCHLauncher-*
 cp mac/Info.plist "$APP/Contents/Info.plist"
 cp mac/Resources/xpl.sh "$APP/Contents/Resources/xpl.sh"
 chmod +x "$APP/Contents/Resources/xpl.sh"
+cp -R mac/Resources/fonts "$APP/Contents/Resources/fonts"
 
 if [ -f mac/Icon/AppIcon.png ]; then
     echo "==> 아이콘"

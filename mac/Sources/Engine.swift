@@ -109,9 +109,10 @@ final class Engine {
         })
     }
 
-    /// 엔진 실행. globalValue 가 nil 이면 SSO 없이 실행되어 종합정보시스템 자체 로그인 화면이 뜹니다.
-    func launch(globalValue: String?, completion: @escaping (EngineError?) -> Void) {
-        run(["launch", globalValue ?? ""], completion: { code, lines in
+    /// 엔진 실행. 종합정보시스템 자체 로그인 화면이 뜹니다.
+    /// (xpl.sh 는 포털 SSO 전역값도 받을 수 있게 되어 있어, 나중에 SSO 를 붙일 때 두 번째 인자로 넘기면 됩니다.)
+    func launch(completion: @escaping (EngineError?) -> Void) {
+        run(["launch"], completion: { code, lines in
             completion(code == 0 ? nil : EngineError(message: Engine.errorMessage(in: lines) ?? "실행하지 못했습니다."))
         })
     }

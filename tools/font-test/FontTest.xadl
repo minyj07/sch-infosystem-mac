@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ADL version="1.1">
+  <TypeDefinition url="typedef.xml"/>
+  <Application id="FontTest" codepage="utf-8" language="Korean" loginformurl="" loginformstyle="" windowopeneffect="" windowcloseeffect="" version="" themeid="default.xtheme">
+    <Layout>
+      <MainFrame id="mainframe" title="글꼴 테스트" resizable="true" showtitlebar="true" showstatusbar="false" position="absolute 0 0 1000 640" titletext="글꼴 테스트">
+        <ChildFrame id="childframe" formurl="Base::FontTest.xfdl" showtitlebar="false"/>
+      </MainFrame>
+    </Layout>
+  </Application>
+</ADL>

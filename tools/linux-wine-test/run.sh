@@ -32,6 +32,17 @@ done
 echo "===== windows"
 xwininfo -root -tree 2>/dev/null | grep -E '"[^"]+"' | grep -v -E 'has no name' | head -30
 
+# 학교 화면과 같은 글꼴 조합의 테스트 화면 (tools/font-test). 윈도우 기준 캡처와 비교합니다.
+echo "===== font test"
+bash "$XPL" stop
+FT="$XPL_HOME/prefix/drive_c/xpfonttest"
+mkdir -p "$FT"
+cp /src/tools/font-test/*.xadl /src/tools/font-test/*.xfdl /src/tools/font-test/*.xml "$FT/"
+cp "$XPL_HOME/prefix/drive_c/Program Files (x86)/TOBESOFT/XPLATFORM/SCH/default.xtheme" "$FT/"
+XPL_KEY=fonttest XPL_XADL='C:\xpfonttest\FontTest.xadl' bash "$XPL" launch
+sleep 20
+shot fonttest
+
 echo "===== XPLATFORM files in prefix"
 find "$XPL_HOME/prefix/drive_c/users" -path '*TOBESOFT*' 2>/dev/null | head -60
 for f in $(find "$XPL_HOME/prefix/drive_c" -name 'XPLATFORM_*.log' 2>/dev/null); do

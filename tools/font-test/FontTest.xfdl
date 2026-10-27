@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FDL version="1.4">
+  <TypeDefinition url="typedef.xml"/>
+  <Form id="FontTest" classname="FontTest" inheritanceid="" position="absolute 0 0 980 600" titletext="글꼴 테스트" style="font:arial,11;">
+    <Layouts>
+      <Layout>
+        <Static id="t01" text="[Dotum 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 8 970 30" style="font:Dotum,9;"/>
+        <Static id="t02" text="[Dotum 9 bold] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 32 970 54" style="font:Dotum,9,bold;"/>
+        <Static id="t03" text="[돋움 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 56 970 78" style="font:돋움,9;"/>
+        <Static id="t04" text="[Gulim 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 80 970 102" style="font:Gulim,9;"/>
+        <Static id="t05" text="[굴림 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 104 970 126" style="font:굴림,9;"/>
+        <Static id="t06" text="[폼 기본 = arial 11] 가나다라 순천향대학교 종합정보시스템 ABC abc 123" position="absolute 10 128 970 152"/>
+        <Static id="t07" text="[Arial 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 154 970 176" style="font:Arial,9;"/>
+        <Static id="t08" text="[Tahoma 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 178 970 200" style="font:Tahoma,9;"/>
+        <Static id="t09" text="[Tahoma 9 bold] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 202 970 224" style="font:Tahoma,9,bold;"/>
+        <Static id="t10" text="[Verdana 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 226 970 248" style="font:Verdana,9;"/>
+        <Static id="t11" text="[Malgun Gothic 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 250 970 272" style="font:Malgun Gothic,9;"/>
+        <Static id="t12" text="[맑은 고딕 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 274 970 296" style="font:맑은 고딕,9;"/>
+        <Static id="t13" text="[Batang 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 298 970 320" style="font:Batang,9;"/>
+        <Static id="t14" text="[MS Shell Dlg 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 322 970 344" style="font:MS Shell Dlg,9;"/>
+        <Button id="b01" taborder="1" text="조회" position="absolute 10 354 100 380"/>
+        <Button id="b02" taborder="2" text="저장하기" position="absolute 110 354 200 380" style="font:Dotum,9,bold;"/>
+        <Edit id="e01" taborder="3" value="한글 입력칸 (폼 기본 글꼴)" position="absolute 210 354 470 380"/>
+        <Edit id="e02" taborder="4" value="한글 입력칸 (Dotum)" position="absolute 480 354 740 380" style="font:Dotum,9;"/>
+        <Grid id="g01" taborder="5" binddataset="ds" position="absolute 10 392 480 480">
+          <Formats>
+            <Format id="default">
+              <Columns>
+                <Column size="150"/>
+                <Column size="300"/>
+              </Columns>
+              <Rows>
+                <Row size="24" band="head"/>
+                <Row size="24"/>
+              </Rows>
+              <Band id="head">
+                <Cell text="이름(폼 기본)"/>
+                <Cell col="1" text="학과"/>
+              </Band>
+              <Band id="body">
+                <Cell text="bind:NM"/>
+                <Cell col="1" text="bind:DEPT"/>
+              </Band>
+            </Format>
+          </Formats>
+        </Grid>
+        <Grid id="g02" taborder="6" binddataset="ds" position="absolute 490 392 970 480" style="font:Dotum,9;">
+          <Formats>
+            <Format id="default">
+              <Columns>
+                <Column size="150"/>
+                <Column size="300"/>
+              </Columns>
+              <Rows>
+                <Row size="24" band="head"/>
+                <Row size="24"/>
+              </Rows>
+              <Band id="head">
+                <Cell text="이름(Dotum)"/>
+                <Cell col="1" text="학과"/>
+              </Band>
+              <Band id="body">
+                <Cell text="bind:NM"/>
+                <Cell col="1" text="bind:DEPT"/>
+              </Band>
+            </Format>
+          </Formats>
+        </Grid>
+      </Layout>
+    </Layouts>
+    <Objects>
+      <Dataset id="ds" firefirstcount="0" firenextcount="0" useclientlayout="false" updatecontrol="true" enableevent="true" loadkeymode="keep" loadfiltermode="keep" reversesubsum="false">
+        <ColumnInfo>
+          <Column id="NM" type="STRING" size="256"/>
+          <Column id="DEPT" type="STRING" size="256"/>
+        </ColumnInfo>
+        <Rows>
+          <Row>
+            <Col id="NM">홍길동</Col>
+            <Col id="DEPT">컴퓨터소프트웨어공학과</Col>
+          </Row>
+          <Row>
+            <Col id="NM">김순천</Col>
+            <Col id="DEPT">의예과 (2학년)</Col>
+          </Row>
+        </Rows>
+      </Dataset>
+    </Objects>
+  </Form>
+</FDL>

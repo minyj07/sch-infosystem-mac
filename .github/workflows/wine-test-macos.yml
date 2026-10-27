@@ -1,9 +1,15 @@
 name: macOS Wine 실행 테스트
 
-# 실제 macOS 에서 xpl.sh 로 Wine 설치 → XPLATFORM 엔진 실행까지 돌려 보고 화면을 캡처합니다.
-# Actions 탭에서 직접 실행합니다.
+# 실제 macOS 에서 xpl.sh 로 Wine 설치 → 종합정보시스템 실행 → 글꼴 테스트 화면까지 돌려 보고 캡처합니다.
+# Actions 탭에서 직접 실행합니다. compare_ref 에 예전 커밋을 넣으면 그 커밋의 xpl.sh 로 설치·글꼴 화면을 먼저 찍어
+# 지금 버전과 비교할 수 있습니다.
 on:
   workflow_dispatch:
+    inputs:
+      compare_ref:
+        description: "비교용 예전 커밋 (비우면 비교 생략)"
+        required: false
+        default: ""
 
 # 캡처와 로그는 Releases 의 'wine-test' 에 올립니다. (아티팩트 저장 용량 제한을 피하기 위해)
 permissions:
@@ -16,8 +22,13 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      XPL: mac/Resources/xpl.sh
+      SUPPORT: /Users/runner/Library/Application Support/SCHInfo
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Rosetta 2 확인
         run: |
@@ -31,32 +42,62 @@ jobs:
       - name: 학교 서버 접속 확인
         run: curl -sS -o /dev/null -w "SCH.xadl %{http_code} %{time_total}s\n" https://st.sch.ac.kr/web/SCH.xadl
 
+      - name: 설치에 쓸 스크립트 고르기
+        env:
+          COMPARE_REF: ${{ inputs.compare_ref }}
+        run: |
+          if [ -n "$COMPARE_REF" ]; then
+            mkdir -p /tmp/old
+            git show "$COMPARE_REF:mac/Resources/xpl.sh" > /tmp/old/xpl.sh
+            echo "SETUP_XPL=/tmp/old/xpl.sh" >> "$GITHUB_ENV"
+          else
+            echo "SETUP_XPL=$XPL" >> "$GITHUB_ENV"
+          fi
+
       - name: 설치 (xpl.sh setup)
-        run: bash mac/Resources/xpl.sh setup | grep -v '내려받는 중'
+        run: bash "$SETUP_XPL" setup | grep -v '내려받는 중'
 
       - name: 상태
-        run: bash mac/Resources/xpl.sh status
+        run: bash "$XPL" status
 
-      - name: 실행 (SSO 없이) 및 화면 캡처
+      - name: 종합정보시스템 실행 및 화면 캡처
         run: |
           mkdir -p shots
-          bash mac/Resources/xpl.sh launch
-          for t in 20 45 75; do
+          bash "$SETUP_XPL" launch
+          for t in 20 45; do
             sleep $(( t - ${prev:-0} )); prev=$t
             screencapture -x "shots/launch-${t}s.png" || true
           done
           ps aux | grep -i -E 'wine|XPlatform' | grep -v grep || true
+          bash "$XPL" stop
+
+      - name: 글꼴 테스트 화면 캡처
+        run: |
+          FT="$SUPPORT/prefix/drive_c/xpfonttest"
+          mkdir -p "$FT"
+          cp tools/font-test/*.xadl tools/font-test/*.xfdl tools/font-test/*.xml "$FT/"
+          cp "$SUPPORT/prefix/drive_c/Program Files (x86)/TOBESOFT/XPLATFORM/SCH/default.xtheme" "$FT/"
+          export XPL_KEY=fonttest XPL_XADL='C:\xpfonttest\FontTest.xadl'
+          if [ "$SETUP_XPL" != "$XPL" ]; then
+            bash "$SETUP_XPL" launch
+            sleep 25
+            screencapture -x shots/fonttest-before.png || true
+            bash "$XPL" stop
+            sleep 3
+          fi
+          bash "$XPL" launch
+          sleep 25
+          screencapture -x shots/fonttest.png || true
+          bash "$XPL" stop
 
       - name: 로그 모으기
         if: always()
         run: |
           mkdir -p shots
-          SUPPORT="$HOME/Library/Application Support/SCHInfo"
           cp "$SUPPORT/xpl.log" shots/ 2>/dev/null || true
           find "$SUPPORT/prefix/drive_c/users" -name 'XPLATFORM_*.log' -exec cp {} shots/ \; 2>/dev/null || true
-          find "$SUPPORT/prefix/drive_c/users" -path '*TOBESOFT*' 2>/dev/null | head -40
           echo "----- xpl.log (다운로드 진행 줄 제외)"
-          grep -v '내려받는 중' "$SUPPORT/xpl.log" 2>/dev/null | tail -40 || true
+          grep -v -E '내려받는 중|VK_|^\s' "$SUPPORT/xpl.log" 2>/dev/null | tail -40 || true
           echo "----- XPLATFORM_.log"
           for f in shots/XPLATFORM_*.log; do [ -f "$f" ] && iconv -f CP949 -t UTF-8 "$f"; done
           ls -la shots
@@ -69,4 +110,4 @@ jobs:
           ls shots/* >/dev/null 2>&1 || exit 0
           gh release delete wine-test --yes --cleanup-tag 2>/dev/null || true
           gh release create wine-test shots/* --prerelease --target "$GITHUB_SHA" \
-            --title "macOS Wine 실행 테스트 (${GITHUB_SHA:0:7})" --notes "xpl.sh setup → launch 결과 화면과 로그"
+            --title "macOS Wine 실행 테스트 (${GITHUB_SHA:0:7})" --notes "xpl.sh setup → launch → 글꼴 테스트 결과 화면과 로그"

@@ -20,6 +20,7 @@
 
 set -u
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 XPL_HOME="${XPL_HOME:-$HOME/Library/Application Support/SCHInfo}"
 PREFIX="${XPL_PREFIX:-$XPL_HOME/prefix}"
 LOG="$XPL_HOME/xpl.log"
@@ -173,23 +174,36 @@ import_reg() {
     rm -f "$tmp"
 }
 
-# 한글 글꼴(나눔고딕)과 글꼴 대체, macOS 키보드 설정
+# REG_MULTI_SZ 값 하나를 .reg 의 hex(7) 바이트 목록으로 (끝의 NUL 두 개는 호출하는 쪽에서 붙임)
+reg_multi_sz() {
+    printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | od -An -tx1 -v | tr -s ' \n' '  ' \
+        | sed -e 's/^ *//' -e 's/ *$//' -e 's/ /,/g'
+}
+
+# 설정 내용을 바꾸면 올려서, 이미 설치한 Mac 에도 다음 실행 때 다시 적용되게 합니다.
+SETTINGS_VERSION=2
+
+# 한글 글꼴(나눔고딕), 글꼴 대체·연결, macOS 키보드 설정
 ensure_settings() {
     local fdir="$PREFIX/drive_c/windows/Fonts" f face="NanumGothic"
     mkdir -p "$fdir"
     for f in NanumGothic-Regular.ttf NanumGothic-Bold.ttf; do
-        if [ ! -s "$fdir/$f" ]; then
+        [ -s "$fdir/$f" ] && continue
+        if [ -s "$SCRIPT_DIR/fonts/$f" ]; then
+            cp "$SCRIPT_DIR/fonts/$f" "$fdir/$f"
+        else
             download "$FONT_URL/$f" "$fdir/$f" 2060000 60 62 "한글 글꼴(나눔고딕) 내려받는 중" \
                 || log "font download failed: $f"
         fi
     done
     if [ ! -s "$fdir/NanumGothic-Regular.ttf" ]; then
-        # 다운로드가 막힌 환경에선 macOS 기본 한글 글꼴로 대신합니다.
+        # 글꼴을 구하지 못한 경우엔 macOS 기본 한글 글꼴로 대신합니다.
         face="Apple SD Gothic Neo"
     fi
-    [ -f "$PREFIX/.xpl-settings-v1-$face" ] && return 0
+    [ -f "$PREFIX/.xpl-settings-v$SETTINGS_VERSION-$face" ] && return 0
     progress 63 "한글 글꼴 설정 중..."
-    local reg="$XPL_HOME/settings.reg" n
+    local reg="$XPL_HOME/settings.reg" n link
+    link="$(reg_multi_sz "NanumGothic-Regular.ttf,NanumGothic")"
     {
         printf 'Windows Registry Editor Version 5.00\r\n\r\n'
         # ⌘C/⌘V 같은 Command 조합이 윈도우 프로그램 안에서 Ctrl 조합으로 동작하도록
@@ -205,10 +219,20 @@ ensure_settings() {
                  "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕"; do
             printf '"%s"="%s"\r\n' "$n" "$face"
         done
+        # 학교 화면은 Arial·Tahoma·Verdana 같은 영문 글꼴도 많이 씁니다. 윈도우처럼 이 글꼴에 없는
+        # 한글은 나눔고딕으로 이어 그리도록 글꼴 연결(SystemLink)을 겁니다.
+        if [ "$face" = "NanumGothic" ]; then
+            printf '\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink]\r\n'
+            for n in "Arial" "Tahoma" "Verdana" "Microsoft Sans Serif" "MS Shell Dlg" "MS Shell Dlg 2" "Segoe UI" \
+                     "Times New Roman" "Courier New" "Lucida Sans Unicode" "Trebuchet MS" "Georgia" "Helvetica" \
+                     "Lucida Grande" "Liberation Sans" "DejaVu Sans"; do
+                printf '"%s"=hex(7):%s,00,00,00,00\r\n' "$n" "$link"
+            done
+        fi
     } >"$reg"
     import_reg "$reg" || log "registry import failed"
     rm -f "$reg" "$PREFIX"/.xpl-settings-*
-    touch "$PREFIX/.xpl-settings-v1-$face"
+    touch "$PREFIX/.xpl-settings-v$SETTINGS_VERSION-$face"
 }
 
 engine_ok() {
@@ -358,6 +382,8 @@ cmd_launch() {
     local gv="${1:-gv_UserDiv=,gv_SsoId=,gv_formUrl=,gv_UserIp=,gv_SsoEcd=}"
     find_wine || die "Wine 이 설치되어 있지 않습니다. 먼저 설치를 진행해 주세요."
     engine_ok || die "XPLATFORM 엔진이 설치되어 있지 않습니다. 먼저 설치를 진행해 주세요."
+    # 앱이 업데이트되며 글꼴 설정이 바뀌었으면 여기서 다시 적용합니다. (이미 최신이면 바로 넘어감)
+    ensure_settings
 
     local wuser ll_unix ll_win comp_win tmpname splash
     wuser="$(wine_user)"
