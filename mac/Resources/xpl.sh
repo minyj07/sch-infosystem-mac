@@ -386,7 +386,10 @@ cmd_launch() {
 </xplatform>
 EOF
 
-    log "launch key=$KEY xadl=$XADL sso=$(case "$gv" in *gv_SsoId=,*|*gv_SsoId=) echo no ;; *) echo yes ;; esac)"
+    # macOS 의 bash 3.2 는 $( ) 안의 case 패턴 괄호를 잘못 해석하므로 밖에서 계산합니다.
+    local sso=yes
+    case "$gv" in *gv_SsoId=,*|*gv_SsoId=) sso=no ;; esac
+    log "launch key=$KEY xadl=$XADL sso=$sso"
     cd "$ENGINE_DIR" || die "엔진 폴더를 열 수 없습니다."
     nohup env WINEPREFIX="$PREFIX" WINEDEBUG="${WINEDEBUG:--all}" LANG=ko_KR.UTF-8 LC_ALL=ko_KR.UTF-8 \
         WINEDLLOVERRIDES="winemenubuilder.exe=d" \

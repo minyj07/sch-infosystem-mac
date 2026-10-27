@@ -55,6 +55,10 @@ jobs:
           cp "$SUPPORT/xpl.log" shots/ 2>/dev/null || true
           find "$SUPPORT/prefix/drive_c/users" -name 'XPLATFORM_*.log' -exec cp {} shots/ \; 2>/dev/null || true
           find "$SUPPORT/prefix/drive_c/users" -path '*TOBESOFT*' 2>/dev/null | head -40
+          echo "----- xpl.log (다운로드 진행 줄 제외)"
+          grep -v '내려받는 중' "$SUPPORT/xpl.log" 2>/dev/null | tail -40 || true
+          echo "----- XPLATFORM_.log"
+          for f in shots/XPLATFORM_*.log; do [ -f "$f" ] && iconv -f CP949 -t UTF-8 "$f"; done
           ls -la shots
 
       - name: Releases(wine-test)에 캡처·로그 올리기

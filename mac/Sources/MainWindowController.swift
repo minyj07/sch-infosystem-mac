@@ -23,7 +23,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     init(engine: Engine) {
         self.engine = engine
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 330),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 290),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = Config.appTitle
