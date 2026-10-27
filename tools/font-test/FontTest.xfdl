@@ -18,11 +18,13 @@
         <Static id="t12" text="[맑은 고딕 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 274 970 296" style="font:맑은 고딕,9;"/>
         <Static id="t13" text="[Batang 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 298 970 320" style="font:Batang,9;"/>
         <Static id="t14" text="[MS Shell Dlg 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 322 970 344" style="font:MS Shell Dlg,9;"/>
-        <Button id="b01" taborder="1" text="조회" position="absolute 10 354 100 380"/>
-        <Button id="b02" taborder="2" text="저장하기" position="absolute 110 354 200 380" style="font:Dotum,9,bold;"/>
-        <Edit id="e01" taborder="3" value="한글 입력칸 (폼 기본 글꼴)" position="absolute 210 354 470 380"/>
-        <Edit id="e02" taborder="4" value="한글 입력칸 (Dotum)" position="absolute 480 354 740 380" style="font:Dotum,9;"/>
-        <Grid id="g01" taborder="5" binddataset="ds" position="absolute 10 392 480 480">
+        <Static id="t15" text="[Dotum 한자·기호] 順天鄕大學校 學籍 成績 ① ② ㈜ Ⅰ Ⅱ ℃ ㎝ ㎏ ㎡ ※" position="absolute 10 346 970 368" style="font:Dotum,9;"/>
+        <Static id="t16" text="[Arial 한자·기호] 順天鄕大學校 學籍 成績 ① ② ㈜ Ⅰ Ⅱ ℃ ㎝ ㎏ ㎡ ※" position="absolute 10 370 970 392" style="font:Arial,9;"/>
+        <Button id="b01" taborder="1" text="조회" position="absolute 10 402 100 428"/>
+        <Button id="b02" taborder="2" text="저장하기" position="absolute 110 402 200 428" style="font:Dotum,9,bold;"/>
+        <Edit id="e01" taborder="3" value="한글 입력칸 (폼 기본 글꼴)" position="absolute 210 402 470 428"/>
+        <Edit id="e02" taborder="4" value="한글 입력칸 (Dotum)" position="absolute 480 402 740 428" style="font:Dotum,9;"/>
+        <Grid id="g01" taborder="5" binddataset="ds" position="absolute 10 440 480 528">
           <Formats>
             <Format id="default">
               <Columns>
@@ -44,7 +46,7 @@
             </Format>
           </Formats>
         </Grid>
-        <Grid id="g02" taborder="6" binddataset="ds" position="absolute 490 392 970 480" style="font:Dotum,9;">
+        <Grid id="g02" taborder="6" binddataset="ds" position="absolute 490 440 970 528" style="font:Dotum,9;">
           <Formats>
             <Format id="default">
               <Columns>

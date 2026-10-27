@@ -20,7 +20,7 @@ XPlatform.exe -K 'xui' -X 'https://st.sch.ac.kr/web/SCH.xadl'
 | ---------------------- | --------------------------------------------------------------- |
 | 엔진 설치 프로그램      | 학교 서버의 공식 설치파일에서 엔진 파일을 그대로 꺼내 Wine 에 설치 |
 | TPLSvc 가 엔진 실행     | `xpl.sh` 가 같은 설정 파일(xplatform.xml)을 쓰고 Wine 으로 실행   |
-| 윈도우 글꼴(돋움·굴림)  | 나눔고딕으로 대체하고, 영문 글꼴의 한글은 나눔고딕으로 이어 그림   |
+| 윈도우 글꼴(돋움·굴림)  | 나눔고딕으로 대체. 영문 글꼴의 한글은 나눔고딕, 한자·기호는 백묵 돋움으로 이어 그림 |
 
 포털 SSO(로그인 한 번으로 바로 들어가기)는 지금은 쓰지 않습니다. 나중에 모바일 앱 등을 만들 때 붙일 예정이며,
 `xpl.sh launch "<SSO 전역값>"` 처럼 전역값을 넘기는 기능은 스크립트에 남아 있습니다.
@@ -67,7 +67,7 @@ xattr -dr com.apple.quarantine "/Applications/순천향 종합정보시스템.ap
 창의 **설치 시작**을 누르면 아래를 자동으로 설치합니다. 인터넷 속도에 따라 몇 분 걸립니다.
 
 1. Wine (macOS용 공식 빌드 [Gcenx/macOS_Wine_builds](https://github.com/Gcenx/macOS_Wine_builds) wine-stable 11.0, SHA-256 검증)
-2. 한글 글꼴 나눔고딕(앱에 포함)과 글꼴 대체·연결 설정
+2. 한글 글꼴 나눔고딕·백묵 돋움(앱에 포함)과 글꼴 대체·연결 설정
 3. 학교 서버의 `XPLATFORM9.2_SetupEngine_SCH.exe` 에서 엔진 파일 추출 + VC++ 2005 런타임
 
 설치 위치: `~/Library/Application Support/SCHInfo/`
@@ -99,6 +99,12 @@ XPLATFORM 자체 로그는 `~/Library/Application Support/SCHInfo/prefix/drive_c
   Mac에서는 나눔고딕으로 대신하므로 글자 모양과 폭이 조금 다르고, 굵은 글씨는 Wine이 합성해 약간 두껍게 보입니다.
 - Retina 화면에서는 Wine이 화면을 1배로 그린 뒤 확대하므로 글자가 다소 흐리게 보입니다.
 
+## 글꼴 라이선스
+
+- 나눔고딕: Copyright (c) 2010, NHN Corporation. SIL Open Font License 1.1 (`mac/Resources/fonts/OFL.txt`)
+- 백묵 돋움: Copyright (c) 1986-2002 Kim Jeong-Hwan. Baekmuk License (`mac/Resources/fonts/Baekmuk-LICENSE.txt`)
+  Baekmuk Batang, Baekmuk Dotum, Baekmuk Gulim, and Baekmuk Headline are registered trademarks owned by Kim Jeong-Hwan.
+
 ## 삭제
 
 1. 응용 프로그램에서 앱 삭제
@@ -119,7 +125,7 @@ build.sh                       macOS 앱 빌드 (--install, --dmg)
 mac/Info.plist
 mac/Sources/                   Swift(AppKit) 런처: 상태 표시 · 설치 · 실행
 mac/Resources/xpl.sh           Wine 설치 · 엔진 추출 · 글꼴 설정 · 실행 (bash 3.2 호환)
-mac/Resources/fonts/           나눔고딕 (SIL OFL 1.1, OFL.txt 참고)
+mac/Resources/fonts/           나눔고딕 (SIL OFL 1.1), 백묵 돋움 (Baekmuk License)
 mac/Icon/AppIcon.png           tools/make_icon.py 로 생성
 tools/font-test/               글꼴 테스트 화면(XPLATFORM 폼)과 윈도우 기준 캡처 스크립트
 tools/linux-wine-test/         Docker(Linux Wine)로 xpl.sh · 글꼴 테스트 검증

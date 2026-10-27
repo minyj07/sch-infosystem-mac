@@ -174,14 +174,18 @@ import_reg() {
     rm -f "$tmp"
 }
 
-# REG_MULTI_SZ 값 하나를 .reg 의 hex(7) 바이트 목록으로 (끝의 NUL 두 개는 호출하는 쪽에서 붙임)
+# 문자열 여러 개를 .reg 의 REG_MULTI_SZ 값(hex(7) 바이트 목록)으로
 reg_multi_sz() {
-    printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | od -An -tx1 -v | tr -s ' \n' '  ' \
-        | sed -e 's/^ *//' -e 's/ *$//' -e 's/ /,/g'
+    local s out=""
+    for s in "$@"; do
+        out="$out$(printf '%s' "$s" | iconv -f UTF-8 -t UTF-16LE | od -An -tx1 -v | tr -s ' \n' '  ' \
+            | sed -e 's/^ *//' -e 's/ *$//' -e 's/ /,/g'),00,00,"
+    done
+    printf '%s00,00' "$out"
 }
 
 # 설정 내용을 바꾸면 올려서, 이미 설치한 Mac 에도 다음 실행 때 다시 적용되게 합니다.
-SETTINGS_VERSION=4
+SETTINGS_VERSION=5
 
 # 한글 글꼴(나눔고딕), 글꼴 대체·연결, macOS 키보드 설정
 ensure_settings() {
@@ -202,10 +206,20 @@ ensure_settings() {
         # 글꼴을 구하지 못한 경우엔 macOS 기본 한글 글꼴로 대신합니다.
         face="Apple SD Gothic Neo"
     fi
+    # 나눔고딕에 없는 한자와 기호(①, ㈜, Ⅰ, ㎡ 등)를 채울 백묵 돋움 (앱에 포함)
+    if [ -s "$SCRIPT_DIR/fonts/baekmuk-dotum.ttf" ] && [ ! -s "$fdir/baekmuk-dotum.ttf" ]; then
+        cp "$SCRIPT_DIR/fonts/baekmuk-dotum.ttf" "$fdir/baekmuk-dotum.ttf"
+    fi
     [ -f "$PREFIX/.xpl-settings-v$SETTINGS_VERSION-$face" ] && return 0
     progress 63 "한글 글꼴 설정 중..."
-    local reg="$XPL_HOME/settings.reg" n link
-    link="$(reg_multi_sz "NanumGothic-Regular.ttf,NanumGothic")"
+    local reg="$XPL_HOME/settings.reg" n latin_link hanja_link
+    if [ -s "$fdir/baekmuk-dotum.ttf" ]; then
+        latin_link="$(reg_multi_sz "NanumGothic-Regular.ttf,NanumGothic" "baekmuk-dotum.ttf,Baekmuk Dotum")"
+        hanja_link="$(reg_multi_sz "baekmuk-dotum.ttf,Baekmuk Dotum")"
+    else
+        latin_link="$(reg_multi_sz "NanumGothic-Regular.ttf,NanumGothic")"
+        hanja_link=""
+    fi
     {
         printf 'Windows Registry Editor Version 5.00\r\n\r\n'
         # 지운 Bold 글꼴이 Wine 글꼴 캐시에 남아 있지 않도록 캐시를 비웁니다. (다음 실행 때 다시 만들어짐)
@@ -229,15 +243,22 @@ ensure_settings() {
                  "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕"; do
             printf '"%s"="%s"\r\n' "$n" "$face"
         done
-        # 학교 화면은 Arial·Tahoma·Verdana 같은 영문 글꼴도 많이 씁니다. 윈도우처럼 이 글꼴에 없는
-        # 한글은 나눔고딕으로 이어 그리도록 글꼴 연결(SystemLink)을 겁니다.
+        # 윈도우처럼 글꼴에 없는 글자는 다른 글꼴로 이어 그리도록 글꼴 연결(SystemLink)을 겁니다.
+        # - 학교 화면에 많은 Arial·Tahoma·Verdana 등 영문 글꼴: 한글은 나눔고딕, 한자·기호는 백묵 돋움
+        # - 나눔고딕(돋움·굴림 대신 쓰는 글꼴): 한자·기호는 백묵 돋움
         if [ "$face" = "NanumGothic" ]; then
             printf '\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink]\r\n'
             for n in "Arial" "Tahoma" "Verdana" "Microsoft Sans Serif" "MS Shell Dlg" "MS Shell Dlg 2" "Segoe UI" \
                      "Times New Roman" "Courier New" "Lucida Sans Unicode" "Trebuchet MS" "Georgia" "Helvetica" \
                      "Lucida Grande" "Liberation Sans" "DejaVu Sans"; do
-                printf '"%s"=hex(7):%s,00,00,00,00\r\n' "$n" "$link"
+                printf '"%s"=hex(7):%s\r\n' "$n" "$latin_link"
             done
+            if [ -n "$hanja_link" ]; then
+                for n in "NanumGothic" "Dotum" "DotumChe" "Gulim" "GulimChe" "Batang" "BatangChe" "Gungsuh" \
+                         "Malgun Gothic" "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕"; do
+                    printf '"%s"=hex(7):%s\r\n' "$n" "$hanja_link"
+                done
+            fi
         fi
     } >"$reg"
     import_reg "$reg" || log "registry import failed"
