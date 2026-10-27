@@ -126,8 +126,11 @@ XPLATFORM 자체 로그는 `~/Library/Application Support/SCHInfo/prefix/drive_c
   - 설치 약 45초, 학교 서버에서 컴포넌트 자동 다운로드, 로그인 화면 정상 표시(서버 통신 포함)
   - 가짜 SSO 값을 넘기면 로그인 화면 없이 SSO 검증 단계로 진입 → 전역값 전달 확인
 - macOS 기본 bash 3.2에서 `xpl.sh` 문법·동작 확인
+- 실제 macOS 15 (GitHub Actions, Apple Silicon + Rosetta 2)에서
+  - 앱 빌드(유니버설 arm64 + x86_64), 서명 검증, 실행 후 메인 창 표시
+  - `xpl.sh setup` → `launch` 로 Wine 11.0 설치부터 종합정보시스템 로그인 화면 표시까지 (`macOS Wine 실행 테스트` 워크플로)
 
-아직 확인하지 못한 것: 실제 Mac(Wine macOS 드라이버)에서의 실행, 실제 계정으로 포털 SSO 로그인 후 자동 실행.
+아직 확인하지 못한 것: 실제 계정으로 포털 SSO 로그인 후 자동 실행.
 
 ## 개발자용
 
