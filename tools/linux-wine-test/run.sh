@@ -7,6 +7,17 @@ mkdir -p "$OUT"
 export XPL_WINE=/usr/bin/wine XPL_HOME=/root/xplhome
 XPL=/src/mac/Resources/xpl.sh
 
+# macOS 의 Wine 처럼 글꼴을 안티앨리어싱 없이 그리게 합니다. (Linux 의 X11 은 기본으로 부드럽게 그려
+# macOS 에서만 보이는 글꼴 문제를 가리기 때문)
+mkdir -p /root/.config/fontconfig
+cat >/root/.config/fontconfig/fonts.conf <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <match target="font"><edit name="antialias" mode="assign"><bool>false</bool></edit></match>
+</fontconfig>
+EOF
+
 Xvfb :99 -screen 0 1440x900x24 >/tmp/xvfb.log 2>&1 &
 sleep 2
 

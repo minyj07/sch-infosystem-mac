@@ -181,22 +181,24 @@ reg_multi_sz() {
 }
 
 # 설정 내용을 바꾸면 올려서, 이미 설치한 Mac 에도 다음 실행 때 다시 적용되게 합니다.
-SETTINGS_VERSION=3
+SETTINGS_VERSION=4
 
 # 한글 글꼴(나눔고딕), 글꼴 대체·연결, macOS 키보드 설정
 ensure_settings() {
-    local fdir="$PREFIX/drive_c/windows/Fonts" f face="NanumGothic"
+    local fdir="$PREFIX/drive_c/windows/Fonts" f="NanumGothic-Regular.ttf" face="NanumGothic"
     mkdir -p "$fdir"
-    for f in NanumGothic-Regular.ttf NanumGothic-Bold.ttf; do
-        [ -s "$fdir/$f" ] && continue
+    # 종합정보시스템은 글자를 안티앨리어싱 없이 그리는데, 이때 Wine 은 나눔고딕 Bold 파일이 있으면
+    # 돋움·굴림의 굵은 글씨를 굵게 그리지 못합니다. Regular 만 두면 Wine 이 굵게를 합성해 줍니다.
+    rm -f "$fdir/NanumGothic-Bold.ttf"
+    if [ ! -s "$fdir/$f" ]; then
         if [ -s "$SCRIPT_DIR/fonts/$f" ]; then
             cp "$SCRIPT_DIR/fonts/$f" "$fdir/$f"
         else
             download "$FONT_URL/$f" "$fdir/$f" 2060000 60 62 "한글 글꼴(나눔고딕) 내려받는 중" \
                 || log "font download failed: $f"
         fi
-    done
-    if [ ! -s "$fdir/NanumGothic-Regular.ttf" ]; then
+    fi
+    if [ ! -s "$fdir/$f" ]; then
         # 글꼴을 구하지 못한 경우엔 macOS 기본 한글 글꼴로 대신합니다.
         face="Apple SD Gothic Neo"
     fi
@@ -206,11 +208,14 @@ ensure_settings() {
     link="$(reg_multi_sz "NanumGothic-Regular.ttf,NanumGothic")"
     {
         printf 'Windows Registry Editor Version 5.00\r\n\r\n'
+        # 지운 Bold 글꼴이 Wine 글꼴 캐시에 남아 있지 않도록 캐시를 비웁니다. (다음 실행 때 다시 만들어짐)
+        printf '[-HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Cache]\r\n\r\n'
         # ⌘C/⌘V 같은 Command 조합이 윈도우 프로그램 안에서 Ctrl 조합으로 동작하도록
         printf '[HKEY_CURRENT_USER\\Software\\Wine\\Mac Driver]\r\n'
         printf '"LeftCommandIsCtrl"="y"\r\n"RightCommandIsCtrl"="y"\r\n\r\n'
-        # macOS 의 Wine 은 기본으로 글꼴을 부드럽게 그리지 않아 작은 한글이 계단처럼 깨져 보입니다.
-        # 회색조 안티앨리어싱을 켭니다. (서브픽셀 방식은 Retina 화면에서 색 번짐이 생김)
+        # macOS 의 Wine 은 기본으로 글꼴을 부드럽게 그리지 않으므로 회색조 안티앨리어싱을 켭니다.
+        # (Wine 대화상자 등에 적용됩니다. 종합정보시스템 본문은 프로그램이 직접 안티앨리어싱 없이 그립니다.
+        #  서브픽셀 방식은 Retina 화면에서 색 번짐이 생겨 쓰지 않습니다.)
         printf '[HKEY_CURRENT_USER\\Control Panel\\Desktop]\r\n'
         printf '"FontSmoothing"="2"\r\n"FontSmoothingType"=dword:00000001\r\n'
         printf '"FontSmoothingGamma"=dword:00000578\r\n"FontSmoothingOrientation"=dword:00000001\r\n\r\n'

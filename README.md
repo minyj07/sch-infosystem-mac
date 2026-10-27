@@ -95,8 +95,9 @@ XPLATFORM 자체 로그는 `~/Library/Application Support/SCHInfo/prefix/drive_c
 
 - 증명서 출력 같은 리포트 화면(OZ Report)이나 ActiveX를 쓰는 일부 화면은 Wine에서 동작하지 않을 수 있습니다.
 - 한글 입력은 macOS 입력기로 되지만, 조합 중인 글자 표시가 어색할 수 있습니다.
-- Retina 화면에서는 Wine 기본 설정상 약간 흐리게 보입니다.
-- 윈도우의 돋움·굴림 대신 나눔고딕을 쓰므로 글자 폭이 조금 달라 보일 수 있습니다.
+- 종합정보시스템은 윈도우에서도 글자를 안티앨리어싱 없이 그립니다. 윈도우의 돋움·굴림은 이 방식에 맞춰져 있지만
+  Mac에서는 나눔고딕으로 대신하므로 글자 모양과 폭이 조금 다르고, 굵은 글씨는 Wine이 합성해 약간 두껍게 보입니다.
+- Retina 화면에서는 Wine이 화면을 1배로 그린 뒤 확대하므로 글자가 다소 흐리게 보입니다.
 
 ## 삭제
 
@@ -108,7 +109,8 @@ XPLATFORM 자체 로그는 `~/Library/Application Support/SCHInfo/prefix/drive_c
 - 윈도우 PC에서 TPLSvc 동작을 관찰해 엔진 실행 명령과 설정 파일 형식을 확인
 - Linux Wine 11.20 (Mac 빌드와 같은 순수 WoW64 방식): 설치, 학교 서버 컴포넌트 자동 다운로드, 로그인 화면 표시
 - 실제 macOS 15 (GitHub Actions, Apple Silicon + Rosetta 2): 앱 빌드·실행, Wine 설치부터 로그인 화면 표시까지
-- 글꼴: 학교 화면과 같은 글꼴 조합의 테스트 화면(`tools/font-test`)을 윈도우 기준 화면과 비교
+- 글꼴: 학교 화면과 같은 글꼴 조합(Dotum·Gulim·Arial·Tahoma·Verdana, 굵게 포함)의 테스트 화면(`tools/font-test`)을
+  윈도우 기준 화면과 비교. 백묵 돋움·굴림, FreeType v35 힌팅, 안티앨리어싱 강제 등도 시험했으나 나눔고딕(Regular)이 가장 고르게 나왔습니다.
 
 ## 개발자용
 
