@@ -9,6 +9,10 @@ on:
       - "build.sh"
       - ".github/workflows/build-macos.yml"
 
+# 결과물은 Actions 아티팩트 대신 Releases 의 'latest' 에 올립니다. (아티팩트 저장 용량 제한을 피하기 위해)
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -44,14 +48,14 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SCH-Infosystem
-          path: build/SCH-Infosystem.dmg
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: launcher-screenshot
-          path: build/launcher.png
-          if-no-files-found: ignore
+      - name: Releases(latest)에 DMG 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILES="build/SCH-Infosystem.dmg"
+          [ -f build/launcher.png ] && FILES="$FILES build/launcher.png"
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          # shellcheck disable=SC2086
+          gh release create latest $FILES --prerelease --target "$GITHUB_SHA" \
+            --title "최신 빌드 (${GITHUB_SHA:0:7})" \
+            --notes "macOS 11 이상 (Intel / Apple Silicon). DMG를 열어 앱을 응용 프로그램 폴더로 끌어다 놓으세요. 처음 열 때 '확인되지 않은 개발자' 경고가 뜨면 시스템 설정 → 개인정보 보호 및 보안 → '그래도 열기'를 누르세요."

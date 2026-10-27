@@ -54,13 +54,19 @@ SSO 값이 없으면(직접 로그인) 종합정보시스템 자체 로그인 �
 
 4. Launchpad나 응용 프로그램 폴더에서 **순천향 종합정보시스템**을 실행합니다.
 
-### 방법 2. GitHub Actions로 DMG 받기
+### 방법 2. GitHub Actions로 만든 DMG 쓰기
 
-이 폴더를 GitHub 저장소로 올리면 `.github/workflows/build-macos.yml` 이 macOS에서 빌드해 DMG를 만들어 줍니다.
-(저장소 → Actions → 최근 실행 → Artifacts 의 `SCH-Infosystem`)
+저장소에 올리면 `.github/workflows/build-macos.yml` 이 macOS에서 빌드해 DMG를 **Releases 의 `latest`** 에 올립니다.
+(저장소 → Releases → `SCH-Infosystem.dmg`)
 
-인터넷에서 받은 앱은 서명이 없어 처음 열 때 "확인되지 않은 개발자" 경고가 뜹니다.
-앱을 우클릭 → **열기**, 또는 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 누르세요.
+DMG를 열어 앱을 응용 프로그램 폴더로 끌어다 놓으세요.
+인터넷이나 AirDrop으로 받은 앱은 Apple 공증이 없어 처음 열 때 "확인되지 않은 개발자" 경고가 뜹니다.
+**시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 누르세요. (macOS 14 이하는 앱을 우클릭 → 열기도 됩니다)
+그래도 열리지 않으면 터미널에서 아래 명령으로 격리 표시를 지운 뒤 다시 여세요.
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/순천향 종합정보시스템.app"
+```
 
 ## 처음 실행
 

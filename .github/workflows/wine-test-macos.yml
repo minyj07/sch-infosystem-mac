@@ -5,6 +5,10 @@ name: macOS Wine 실행 테스트
 on:
   workflow_dispatch:
 
+# 캡처와 로그는 Releases 의 'wine-test' 에 올립니다. (아티팩트 저장 용량 제한을 피하기 위해)
+permissions:
+  contents: write
+
 jobs:
   wine:
     runs-on: macos-15
@@ -53,8 +57,12 @@ jobs:
           find "$SUPPORT/prefix/drive_c/users" -path '*TOBESOFT*' 2>/dev/null | head -40
           ls -la shots
 
-      - uses: actions/upload-artifact@v4
+      - name: Releases(wine-test)에 캡처·로그 올리기
         if: always()
-        with:
-          name: wine-test
-          path: shots/
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls shots/* >/dev/null 2>&1 || exit 0
+          gh release delete wine-test --yes --cleanup-tag 2>/dev/null || true
+          gh release create wine-test shots/* --prerelease --target "$GITHUB_SHA" \
+            --title "macOS Wine 실행 테스트 (${GITHUB_SHA:0:7})" --notes "xpl.sh setup → launch 결과 화면과 로그"
