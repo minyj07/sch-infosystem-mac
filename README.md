@@ -1,9 +1,9 @@
-# 순천향 종합정보시스템 — 비공식 데스크톱 앱
+# 순천향 종합정보시스템 — 비공식 데스크톱·모바일 앱
 
-윈도우에서만 돌아가는 순천향대학교 종합정보시스템(TOBESOFT XPLATFORM 9.2)을 **새 디자인의 Windows·macOS 앱**으로 쓰는 개인 프로젝트입니다.
-학교 공식 앱이 아닙니다. 같은 개발자의 [LMS Dash](https://github.com/minyj07/LMS-Dash)(e-class 대시보드)와 **같은 구조·디자인**으로 만들어, 나중에 두 앱을 하나로 합칠 수 있게 했습니다.
+윈도우에서만 돌아가는 순천향대학교 종합정보시스템(TOBESOFT XPLATFORM 9.2)을 **새 디자인의 Windows·macOS 앱**(`desktop/`)과 **Android·iPhone 앱**(`mobile/`)으로 쓰는 개인 프로젝트입니다.
+학교 공식 앱이 아닙니다. 같은 개발자의 [LMS Dash](https://github.com/minyj07/LMS-Dash)(e-class 대시보드)와 **같은 구조·디자인**(desktop/ + mobile/ + shared/)으로 만들어, 나중에 두 앱을 하나로 합칠 수 있게 했습니다.
 
-> 데스크톱 앱(`desktop/`)이 이 저장소의 본체입니다. 예전에 만든 "엔진을 Wine 으로 Mac 에서 돌리는 실행기"(`mac/`, `build.sh`)는 그대로 두었지만 더 손대지 않습니다.
+> 데스크톱 앱(`desktop/`)과 모바일 앱(`mobile/`)이 이 저장소의 본체입니다. 예전에 만든 "엔진을 Wine 으로 Mac 에서 돌리는 실행기"(`mac/`, `build.sh`)는 그대로 두었지만 더 손대지 않습니다.
 
 ## 주요 기능
 
@@ -70,11 +70,11 @@ npm run dist:mac     # macOS dmg (macOS 에서만)
 
 ```
 potal/
-├─ .github/workflows/desktop-build.yml   # Windows exe · macOS dmg 빌드 (Artifacts)
-├─ shared/src/            # 플랫폼 독립 코드 (데스크톱·모바일 공용, Electron/Node/DOM API 없음)
+├─ .github/workflows/     # desktop-build.yml: Windows exe · macOS dmg, android.yml: 모바일 검사·테스트용 APK (Artifacts)
+├─ shared/src/            # 플랫폼 독립 코드 (데스크톱·모바일 공용, Electron/Node/DOM/React Native API 없음)
 │  ├─ xplatform/          #   XPLATFORM 데이터셋 XML(dataset.ts, xml.ts), 서비스 주소(services.ts), 호출(client.ts)
 │  ├─ infosys/            #   로그인 절차(auth.ts), 메뉴(menu.ts), 홈(home.ts), 공통코드(common.ts), 모델(types.ts)
-│  ├─ xfdl/               #   화면 정의 엔진: parse(읽기) → analyze(스크립트) → layout(화면 명세) → runtime(실행)
+│  ├─ xfdl/               #   화면 정의 엔진: parse(읽기) → analyze(스크립트) → layout(화면 명세) → runtime(실행) → view(표 셀·카드 줄·칸 표시)
 │  ├─ demo-data.ts        #   브라우저 미리보기·테스트용 데모 자료
 │  ├─ motion.ts           #   화면 움직임 값 (LMS Dash 와 같은 파일, MOTION.md)
 │  └─ format.ts, util.ts, about.ts
@@ -86,21 +86,50 @@ potal/
 │  │                      #   styles.css = LMS Dash 와 같은 바탕(토큰·공통 요소·움직임), app.css = 이 앱 고유
 │  ├─ test/               #   단위 테스트 (shared/ 포함, vitest)
 │  └─ scripts/            #   아이콘 생성(make-icon.mjs), 오픈소스 안내문(third-party-notices.mjs)
+├─ mobile/                # Android·iPhone 앱 (Expo / React Native) — 아래 '모바일 앱' 참고, LMS Dash mobile/ 과 같은 구조
+│  ├─ src/                #   App.tsx(탭 + 스택), controller.ts(상태·로그인·세션·메뉴), backend.ts(RN fetch), demo-backend.ts(웹 미리보기)
+│  ├─ src/screens/        #   Login · Home · Menus · Settings · FormScreen(자동 변환 화면) · Licenses
+│  ├─ src/ui/             #   공용 UI 요소(components.tsx), 입력칸(fields.tsx), 화면 틀(Screen·StackScreen)
+│  ├─ src/form/           #   useFormUnit.ts — 화면 정의 → 명세 → 공통코드 → 조회 (데스크톱 FormPage 와 같은 순서)
+│  ├─ test/               #   순수 로직 테스트 (설정, 데모 서버)
+│  └─ scripts/            #   아이콘 생성, 오픈소스 안내문
 ├─ mac/, build.sh, tools/ # 옛 방식: XPLATFORM 엔진을 Wine 으로 Mac 에서 돌리는 실행기 (보관)
 └─ MOTION.md              # 화면 움직임 원칙·값·패턴 (LMS Dash 와 공유)
 ```
 
 ### LMS Dash 와 합치기
 
-두 앱은 같은 틀(electron-vite, `@shared/*`, `common/ipc.ts` 의 `AppApi`·`AppState`, `renderer/src/App.tsx` 의 `Page`·`navigate`·`pageTransition`, `styles.css` 토큰)을 씁니다. 합칠 때는:
+두 앱은 같은 틀(electron-vite, `@shared/*`, `common/ipc.ts` 의 `AppApi`·`AppState`, `renderer/src/App.tsx` 의 `Page`·`navigate`·`pageTransition`, `styles.css` 토큰, 모바일은 Expo + 탭/스택 `App.tsx`·`controller.ts`·`ui/components.tsx`·`motion.tsx`)을 씁니다. 합칠 때는:
 
 1. `shared/src/{xplatform,infosys,xfdl}` 를 LMS Dash 의 `shared/src` 로 옮긴다 (의존하는 것이 없다).
 2. `desktop/src/main/{session,controller,credentials}.ts` 의 종합정보시스템 부분을 LMS Dash 메인에 모듈로 넣고, `common/ipc.ts` 의 `AppApi` 항목(`login`·`transaction`·`fetchForm`·`openMenu` …)을 더한다.
 3. `renderer/src/pages/{Home,Menus,Work,FormPage}.tsx` 와 `app.css` 를 가져가고, 사이드바에 "종합정보" 메뉴를 더한다. 로그인은 학교 SSO(LMS Dash) 와 종합정보시스템 자체 로그인이 다르므로 둘 다 둔다.
+4. 모바일은 `mobile/src/{controller,backend}.ts` 를 LMS Dash mobile 의 Controller 옆에 두고, `screens/{Menus,FormScreen}.tsx`·`form/useFormUnit.ts`·`ui/fields.tsx` 를 가져가 탭 하나("종합정보")를 더한다. `ui/components.tsx`·`motion.tsx`·`theme.ts` 는 같은 파일이라 그대로.
 
 ## macOS 앱
 
 데스크톱 앱은 macOS 에서도 동작합니다 (LMS Dash 와 같은 electron-builder 설정: 칩별 dmg, 임시 서명). 맥 전용 처리(메뉴 막대의 ⌘C/⌘V/⌘Q, 창 왼쪽 위 신호등 자리)도 같습니다. 실제 맥에서의 실행은 GitHub Actions 의 macOS 작업으로 빌드만 확인했고, 손으로는 아직 확인하지 않았습니다.
+
+## 모바일 앱 (Android · iPhone)
+
+`mobile/` 은 같은 기능을 휴대폰에서 쓰는 앱입니다 (Expo SDK 57 / React Native). 서버 통신·로그인 절차·화면 정의 엔진은 데스크톱과 같은 `shared/` 를 그대로 쓰고, LMS Dash 의 `mobile/` 과 같은 틀(탭 + 스택, `controller.ts`, `ui/components.tsx`, `motion.tsx`, 색)로 만들어 나중에 합칠 수 있습니다.
+
+- **로그인**: 데스크톱과 같은 요청을 React Native 의 `fetch` 로 보냅니다 (WebView 없음). 세션 쿠키는 기기의 쿠키 저장소에 남고, 요청은 `*.sch.ac.kr` 로만 보냅니다. 자동 로그인을 켜면 비밀번호를 Android Keystore / iOS 키체인으로 암호화해 휴대폰에만 저장하고, 세션이 끊어지면(2시간) 조용히 다시 로그인합니다. 추가인증(SMS)도 앱 안에서.
+- **홈 · 전체 메뉴 · 설정** 탭: 자주 쓰는 화면(마이메뉴 + 최근), 분류별 메뉴, 학사 일정, 공지 / 이름으로 찾기·분류 칩 / 테마·자동 로그인·로그아웃.
+- **자동 변환 화면**: 메뉴의 화면을 열면 화면 정의(.xfdl)를 받아 휴대폰에 맞게 그립니다. 조회 조건은 칸 하나씩 세로로(고르기는 아래에서 올라오는 목록), 조회 결과 **표는 기본으로 카드 보기**(한 건 = 카드 하나, 머리글이 레이블로, 여러 줄 표는 "이수조건 · 교양 공통"처럼 줄 제목을 붙임)이고, '표' 로 바꾸면 원래 모양대로 옆으로 넘기며 봅니다 (태블릿·가로 화면은 표가 기본). 상세 칸·진행 막대·안내 글·☆ 마이메뉴·🐞 디버그는 데스크톱과 같습니다. 조회만 되고 신청·저장은 아직입니다.
+- 표·칸을 그리는 계산(`shared/src/xfdl/view.ts`: 숨긴 열, 숫자 정렬, 콤보 이름, 카드 줄)은 데스크톱 표와 같은 코드입니다.
+
+```bash
+cd mobile
+npm install
+npm run web          # 브라우저 미리보기 (데모 데이터, http://localhost:5198, ?login 붙이면 로그인 화면 — 비밀번호 sms = 추가인증, wrong = 실패)
+npm run android      # USB 로 연결한 휴대폰·에뮬레이터에서 실행 (Android Studio 필요)
+npm test             # 순수 로직 테스트
+npm run typecheck
+```
+
+- **테스트용 APK**: 저장소의 **Actions → Android → Run workflow** 로 만들어 Artifacts 에서 받습니다 (`.github/workflows/android.yml`, 서명 키 Secrets 가 없으면 디버그 키). 정식 릴리스·자동 업데이트·OTA 는 LMS Dash 의 방식을 가져오면 됩니다 (아래 '다음 작업').
+- iPhone 은 Expo 설정(`app.config.js`)만 되어 있고 실제 기기에서는 아직 확인하지 않았습니다.
 
 ## 자동 변환 화면이 그리는 것
 
@@ -123,8 +152,8 @@ potal/
 - 실제 계정으로 조회가 되는지 확인하기 (2026-10-28: 로그인·메뉴는 되지만 조회가 안 된다는 보고 → 조회 계획 엔진을 고침: 처리 ID 의 동사로 읽기/쓰기 판별, 지역 변수·매개변수·`parent.X`·Div 안 입력칸 값 풀기, 끼워 넣은 화면 지원, 모듈별 기본 서버. 실제 화면 110개 기준 조회 요청을 찾은 화면 41 → 84개). 메인 프로세스가 서버 호출마다 처리 ID·데이터셋·행 수·서버 메시지를 `%APPDATA%\SCH Info\logs\main.log` 에 적으므로(값은 적지 않음) 안 되는 화면이 있으면 그 로그와 화면의 🐞 패널로 원인을 봅니다.
   - 창 없이 돌려 보는 진단: `SCH_INFO_USER_DATA=<임시 폴더> SCH_INFO_DIAG=1 SCH_INFO_DIAG_MENUS=<메뉴 코드,…> npx electron-vite dev` (`desktop/src/main/diag.ts`). 자동 로그인을 쓰려면 실제 앱 폴더의 `credentials.json` 과 `Local State` 를 임시 폴더에 복사합니다. 결과는 `<임시 폴더>/logs/diag.log`.
 - **LMS Dash 와 로그인 연동 (포털 SSO)**: 종합정보시스템에는 비밀번호 없이 포털 SSO 로 들어오는 길이 이미 있습니다 — 원래 프로그램은 포털이 넘긴 `gv_SsoId`·`gv_SsoEcd` 로 `frame/SsoLogin.xfdl` 을 띄워 `cpj/ssoLogin.xpl`(ncFieldMap: `SSO_ID`) → `COMFRAME_pSearchEnhAuthYnSso` → `COMFRAME_pGetStEcdKeySso`(`SSO_ECD`, `PASSWD`=sso) 순서로 로그인합니다. LMS Dash 는 학교 SSO(sso.sch.ac.kr) 세션을 이미 갖고 있으므로, 그 세션으로 포털의 "종합정보시스템" 메뉴가 실행기(TPLSvc)에 넘기는 값(gv_SsoId·gv_SsoEcd)을 받아 오면 이 앱도 비밀번호 없이 로그인할 수 있습니다. 실행기 페이지 `https://st.sch.ac.kr/web/index.jsp` 는 (Windows 브라우저로 열면) 본문에 `var strGlobalvalue = "gv_UserDiv=,gv_SsoId=…,gv_formUrl=,gv_UserIp=…,gv_SsoEcd=…"` 를 넣어 `newlauncher.js` 가 실행기(TPLSvc, 127.0.0.1:7895 `/launcher/xplatform`)에 넘기는 구조입니다 (2026-10-28 확인 — 포털을 거치지 않으면 두 값이 비어 있음). 그러므로 ① LMS Dash 의 SSO 세션(숨김 창)으로 포털에 들어가 "종합정보시스템" 메뉴가 여는 주소로 이동하고, ② 도착한 `index.jsp` 본문에서 `gv_SsoId`·`gv_SsoEcd` 를 읽은 뒤, ③ `shared/src/infosys/auth.ts` 에 더할 `beginSsoLogin(ssoId, ssoEcd)` 로 로그인하면 됩니다. 포털의 로그인 전 첫 화면에는 `https://st.sch.ac.kr` 링크만 있으므로(①의 실제 메뉴 주소는 로그인한 포털에서 확인) 이 부분은 계정으로 포털에 들어가 봐야 합니다. 합칠 때는 LMS Dash 의 로그인 세션 하나로 두 시스템을 쓰게 합니다.
-- 모바일 앱(Expo / React Native): `shared/` 는 그대로 쓰고, 화면만 LMS Dash `mobile/` 의 방식(탭 + 스택, WebView 없이 RN fetch)으로.
-- 릴리스·자동 업데이트: LMS Dash 의 release 스크립트·서명 방식을 가져오면 됩니다.
+- 모바일 앱: 실제 휴대폰에서 로그인·조회 확인 (지금은 웹 미리보기와 타입 검사·테스트까지). 자동 변환 화면의 조회 조건 중 날짜 칸은 글자 입력이라 달력 고르기로 바꾸면 더 편합니다.
+- 릴리스·자동 업데이트: LMS Dash 의 release 스크립트·서명 방식(데스크톱 release.yml, 모바일 android.yml 의 릴리스·OTA 부분)을 가져오면 됩니다.
 
 ## 알려진 제한
 

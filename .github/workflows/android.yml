@@ -1,0 +1,113 @@
+name: Android
+
+# 모바일 앱(mobile/)을 확인하고 테스트용 APK 를 만든다 (LMS Dash 의 android.yml 을 줄인 것 — 릴리스·OTA·Google Play 는 아직 없다).
+# - mobile/, shared/ 가 바뀐 push·PR: 타입 검사, 테스트, 번들 확인
+# - Actions 탭에서 직접 실행(workflow_dispatch): 테스트용 APK(arm64) 를 만들어 작업 결과(Artifacts)로 올림.
+#   서명 키(ANDROID_KEYSTORE_BASE64 등 Secrets)가 있으면 그 키로, 없으면 디버그 키로 서명한다
+# 액션은 커밋 SHA 로 고정한다 (LMS Dash 와 같은 방식)
+on:
+  push:
+    branches: ['**']
+    paths: ['mobile/**', 'shared/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['mobile/**', 'shared/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Android 번들 만들기 (Metro)
+        run: npx expo export --platform android --output-dir /tmp/bundle
+        env:
+          CI: 1
+
+  apk:
+    needs: check
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+        with:
+          cache-read-only: false
+      - run: npm ci
+      - name: 네이티브 프로젝트 만들기 (expo prebuild)
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+      - name: Gradle 메모리 늘리기
+        working-directory: mobile/android
+        run: |
+          args='org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8'
+          if grep -q '^org.gradle.jvmargs=' gradle.properties; then
+            sed -i "s|^org.gradle.jvmargs=.*|$args|" gradle.properties
+          else
+            echo "$args" >> gradle.properties
+          fi
+      # 테스트 빌드: 요즘 휴대폰용 arm64 만, 릴리스 lint 검사 생략 (크기 설정은 app.config.js 의 expo-build-properties)
+      - name: APK 빌드
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a -x lintVitalRelease
+      - name: 서명
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist
+          out="dist/SCHInfo-$version.apk"
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            # 서명 키는 이 단계에서만 파일로 두고 바로 지운다
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" "$apk"
+            rm -f "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::서명 키가 없어서 테스트용(디버그) 키로 서명해요. 이 APK 는 나중에 정식 릴리스로 업데이트 설치할 수 없어요."
+            cp "$apk" "$out"
+          fi
+          ls -la dist
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: SCHInfo-android
+          path: mobile/dist/*.apk
+          retention-days: 14

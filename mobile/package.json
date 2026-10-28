@@ -1,0 +1,45 @@
+{
+  "name": "sch-info-mobile",
+  "version": "0.1.0",
+  "main": "index.ts",
+  "description": "순천향 종합정보시스템 비공식 모바일 앱 (Android · iPhone)",
+  "author": {
+    "name": "minyj07",
+    "email": "minyj07@sch.ac.kr"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "web": "expo start --web --port 5198",
+    "icon": "node scripts/make-icon.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "bundle": "expo export --platform android --output-dir dist"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo": "~57.0.25",
+    "expo-build-properties": "~57.0.22",
+    "expo-constants": "~57.0.19",
+    "expo-network": "~57.0.0",
+    "expo-secure-store": "~57.0.4",
+    "expo-splash-screen": "~57.0.9",
+    "expo-status-bar": "~57.0.1",
+    "expo-system-ui": "~57.0.4",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-url-polyfill": "^4.0.0",
+    "react-native-web": "~0.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "@types/react": "~19.2.2",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.1"
+  }
+}
