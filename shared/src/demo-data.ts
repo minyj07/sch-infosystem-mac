@@ -189,6 +189,27 @@ const ok = (datasets: XpDataset[], msg = '조회가 완료되었습니다.'): Xp
   msgFlag: 'OK'
 })
 
+/** 미리보기에서 실제 화면 파일을 열 때 가짜 행을 만들 수 있게, 화면이 정의한 데이터셋의 컬럼 (클라이언트 이름 → 컬럼) */
+export const demoFormColumns: Record<string, string[]> = {}
+
+/** 컬럼 이름 모양에 맞춘 그럴듯한 값 */
+function fakeValue(col: string, i: number): string {
+  if (/_YN$/.test(col)) return i % 2 ? 'N' : 'Y'
+  if (/(_DT|_DATE|DT_TM|_YMD|_DAY)$/.test(col)) return `2026102${i % 8}`
+  if (/^(YY|YEAR|ENTN_YY)$/.test(col)) return '2026'
+  if (/_NO$/.test(col)) return String(20260100 + i)
+  if (/^F_ID$/.test(col)) return 'default'
+  if (/(CDT|SCO|CNT|AMT|NUM|TOT|SUM|RATE|PCT|SCORE|POINT|HR|TM|SHYR|GRADE_MRKS)$/.test(col)) return String((i + 1) * 3)
+  return `${col.toLowerCase().replace(/_/g, ' ')} ${i + 1}`
+}
+
+/** 화면이 정의한 컬럼으로 만든 가짜 데이터셋 (컬럼을 모르면 공통코드 모양) */
+export function fakeDataset(server: string, client: string, n = 3): XpDataset {
+  const cols = demoFormColumns[client] ?? ['CMN_CD', 'CMN_NM']
+  const rows = Array.from({ length: n }, (_, i) => Object.fromEntries(cols.map((c) => [c, fakeValue(c, i)])))
+  return makeDataset(server, rows, cols)
+}
+
 /** 데모 서버: 처리 ID 별 가짜 응답 */
 export function demoTransaction(opts: CallOptions): XpResponse {
   switch (opts.trId) {
@@ -246,14 +267,22 @@ export function demoTransaction(opts: CallOptions): XpResponse {
       ])
     case 'COMFRAME_dAllowIpYn':
       return ok([makeDataset('RS_ALLOW_INFO', [{ ALLOW_YN: 'Y', PGM_CD: opts.params?.MENU_CD ?? '' }])])
-    default:
+    default: {
+      // 실제 화면 파일로 미리보기할 때: 화면이 기대하는 데이터셋을 가짜 행으로
+      const outs = Object.entries(opts.outputs ?? {})
+      if (outs.length) return ok(outs.map(([server, client]) => fakeDataset(server, client)))
       return ok([], '데모에는 이 요청의 자료가 없어요.')
+    }
   }
 }
 
 export function demoCommonTransaction(opts: CommonCallOptions): XpResponse {
   const out: XpDataset[] = []
   for (const name of Object.keys(opts.outputs ?? {})) {
+    if (demoFormColumns[name]) {
+      out.push(fakeDataset(name, name))
+      continue
+    }
     out.push(
       makeDataset(name, [
         { CORS_NO: '10231', SBJT_KOR_NM: '자료구조', CDT: '3', EMP_NM: '홍교수', DAY_NM: '월', START_LTTM: '3', LECT_ROOM_NM: '공학관 301' },

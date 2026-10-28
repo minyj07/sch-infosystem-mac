@@ -17,6 +17,7 @@ if (process.env.SCH_INFO_USER_DATA) app.setPath('userData', process.env.SCH_INFO
 let mainWindow: BrowserWindow | null = null
 let controller: Controller
 let quitting = false
+let diagDone = false
 
 /** 맥 메뉴 막대: 앱 이름 메뉴 + 편집(복사·붙여넣기 단축키) + 보기 + 윈도우 */
 function macMenu(): Menu {
@@ -249,6 +250,16 @@ if (!app.requestSingleInstanceLock()) {
       if (!IS_MAC && mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitleBarOverlay(titleBarOverlay())
     })
     registerIpc()
+    // 진단 실행 (src/main/diag.ts): 창 없이 자동 로그인 → 화면 몇 개를 열어 조회까지 돌려 보고 끝낸다
+    if (process.env.SCH_INFO_DIAG) {
+      const { runDiagnostics } = await import('./diag')
+      await controller.start()
+      const menus = (process.env.SCH_INFO_DIAG_MENUS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+      await runDiagnostics(controller, menus)
+      diagDone = true
+      quitApp()
+      return
+    }
     createMainWindow()
     await controller.start()
   })
@@ -262,15 +273,15 @@ if (!app.requestSingleInstanceLock()) {
   let releasing = false
   app.on('before-quit', (e) => {
     quitting = true
-    // 창을 닫을 때 로그아웃(세션 반납) — 서버 응답을 잠깐만 기다린다
-    if (!releasing && controller && controller.settings.logoutOnClose && controller.state.auth.status === 'loggedIn') {
+    // 창을 닫을 때 세션 반납 (저장된 비밀번호는 둔다) — 서버 응답을 잠깐만 기다린다. 진단 실행은 다른 곳의 세션에 손대지 않게 반납하지 않는다
+    if (!releasing && !diagDone && controller && controller.settings.logoutOnClose && controller.state.auth.status === 'loggedIn') {
       releasing = true
       e.preventDefault()
       const done = (): void => {
         flushLog()
         app.quit()
       }
-      void Promise.race([controller.logout(), new Promise((r) => setTimeout(r, 2500))]).then(done, done)
+      void Promise.race([controller.endSession(), new Promise((r) => setTimeout(r, 2500))]).then(done, done)
       return
     }
     flushLog()

@@ -19,14 +19,40 @@ export interface Position {
   height?: number
 }
 
-export interface GridColumn {
+/** 표의 셀 하나 (머리글 또는 본문) */
+export interface GridCell {
+  row: number
   col: number
-  header: string
+  rowspan: number
+  colspan: number
+  /** 고정 글자 (머리글 제목, 본문의 줄 제목) */
+  text?: string
   /** bind:COL 의 COL */
   bind?: string
   /** expr:… 식 (계산 열) */
   expr?: string
-  /** 셀 글자가 고정값일 때 */
+  displayType?: string
+  editType?: string
+  align?: string
+  combo?: { dataset: string; codeColumn: string; dataColumn: string }
+}
+
+export interface GridFormat {
+  id: string
+  /** 열 너비 (0 이면 숨긴 열) */
+  colSizes: number[]
+  headRows: number
+  bodyRows: number
+  head: GridCell[]
+  body: GridCell[]
+}
+
+/** 본문 첫 줄 기준으로 납작하게 본 열 (간단한 표) */
+export interface GridColumn {
+  col: number
+  header: string
+  bind?: string
+  expr?: string
   text?: string
   displayType?: string
   editType?: string
@@ -34,11 +60,6 @@ export interface GridColumn {
   width?: number
   combo?: { dataset: string; codeColumn: string; dataColumn: string }
   visible: boolean
-}
-
-export interface GridFormat {
-  id: string
-  columns: GridColumn[]
 }
 
 export interface Component {
@@ -75,7 +96,10 @@ export interface DatasetDef {
 }
 
 export interface BindItem {
+  /** 구성 요소 id (경로의 마지막 조각) */
   compId: string
+  /** 원래 적힌 경로 ("divMain.divA.edX") — 같은 id 가 여러 Div 에 있을 때 구분 */
+  compPath: string
   propId: string
   datasetId: string
   columnId: string
@@ -158,60 +182,105 @@ export function parsePosition(attrs: Record<string, string>, formW: number, form
   return p
 }
 
-function parseGridFormats(formats: string): GridFormat[] {
-  let root: XmlElement
-  try {
-    root = parseXml(formats)
-  } catch {
-    return []
-  }
+const cleanText = (s: string): string => s.replace(/&#1[03];|[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+function parseCell(el: XmlElement): GridCell {
+  const a = el.attrs
+  const cell: GridCell = { row: num(a.row) ?? 0, col: num(a.col) ?? 0, rowspan: num(a.rowspan) ?? 1, colspan: num(a.colspan) ?? 1 }
+  const text = a.text ?? ''
+  if (text.startsWith('bind:')) cell.bind = text.slice(5).trim()
+  else if (text.startsWith('expr:')) cell.expr = text.slice(5).trim()
+  else if (text) cell.text = cleanText(text)
+  // 따로 적은 expr 속성 (text="bind:Column0" expr="expr:currow+1" 처럼 줄 번호를 식으로)
+  if (a.expr) cell.expr = a.expr.replace(/^expr:/, '').trim()
+  const displayType = a.displaytype ?? a.disptype
+  if (displayType) cell.displayType = displayType
+  if (a.edittype) cell.editType = a.edittype
+  const align = /align:\s*(left|right|center)/.exec(a.style ?? '')
+  if (align) cell.align = align[1]
+  if (a.combodataset) cell.combo = { dataset: a.combodataset, codeColumn: a.combocodecol ?? 'CMN_CD', dataColumn: a.combodatacol ?? 'CMN_NM' }
+  return cell
+}
+
+/** <Formats> 요소(속성에 적힌 XML 을 읽은 것이거나 Grid 의 자식) → 형식들 */
+function parseFormatsEl(root: XmlElement): GridFormat[] {
   const out: GridFormat[] = []
   for (const f of elements(root, 'Format')) {
-    const sizes: number[] = []
+    const colSizes: number[] = []
     const cols = child(f, 'Columns')
-    if (cols) for (const c of elements(cols, 'Col')) sizes.push(num(c.attrs.size) ?? 0)
-    const heads = new Map<number, string[]>()
-    const body = new Map<number, XmlElement>()
+    if (cols) for (const c of elements(cols)) if (c.name === 'Col' || c.name === 'Column') colSizes.push(num(c.attrs.size) ?? 0)
+    let headRows = 0
+    let bodyRows = 0
+    const rows = child(f, 'Rows')
+    if (rows) {
+      for (const r of elements(rows, 'Row')) {
+        if (r.attrs.band === 'head') headRows++
+        else if (!r.attrs.band || r.attrs.band === 'body') bodyRows++
+      }
+    }
+    const head: GridCell[] = []
+    const body: GridCell[] = []
     for (const band of elements(f, 'Band')) {
-      for (const cell of elements(band, 'Cell')) {
-        const col = num(cell.attrs.col) ?? 0
-        if (band.attrs.id === 'head') {
-          const t = (cell.attrs.text ?? '').trim()
-          if (t) {
-            const list = heads.get(col) ?? []
-            list.push(t)
-            heads.set(col, list)
-          }
-        } else if (band.attrs.id === 'body' && !body.has(col)) body.set(col, cell)
-      }
+      const list = band.attrs.id === 'head' ? head : band.attrs.id === 'body' ? body : null
+      if (!list) continue
+      for (const cell of elements(band, 'Cell')) list.push(parseCell(cell))
     }
-    const count = Math.max(sizes.length, body.size ? Math.max(...body.keys()) + 1 : 0, heads.size ? Math.max(...heads.keys()) + 1 : 0)
-    const columns: GridColumn[] = []
-    for (let i = 0; i < count; i++) {
-      const cell = body.get(i)
-      const text = cell?.attrs.text ?? ''
-      const col: GridColumn = {
-        col: i,
-        header: (heads.get(i) ?? []).join(' ').replace(/\s+/g, ' ').trim(),
-        width: sizes[i],
-        visible: cell?.attrs.visible !== 'false' && (sizes[i] === undefined || sizes[i] > 0)
-      }
-      if (text.startsWith('bind:')) col.bind = text.slice(5).trim()
-      else if (text.startsWith('expr:')) col.expr = text.slice(5).trim()
-      else if (text) col.text = text
-      if (cell?.attrs.displaytype) col.displayType = cell.attrs.displaytype
-      if (cell?.attrs.edittype) col.editType = cell.attrs.edittype
-      const style = cell?.attrs.style ?? ''
-      const align = /align:\s*(left|right|center)/.exec(style)
-      if (align) col.align = align[1]
-      if (cell?.attrs.combodataset) {
-        col.combo = { dataset: cell.attrs.combodataset, codeColumn: cell.attrs.combocodecol ?? 'CMN_CD', dataColumn: cell.attrs.combodatacol ?? 'CMN_NM' }
-      }
-      columns.push(col)
-    }
-    out.push({ id: f.attrs.id ?? 'default', columns })
+    headRows = Math.max(headRows, ...head.map((c) => c.row + c.rowspan), 0)
+    bodyRows = Math.max(bodyRows, ...body.map((c) => c.row + c.rowspan), 0)
+    const count = Math.max(colSizes.length, ...head.map((c) => c.col + c.colspan), ...body.map((c) => c.col + c.colspan), 0)
+    while (colSizes.length < count) colSizes.push(80)
+    out.push({ id: f.attrs.id ?? 'default', colSizes, headRows, bodyRows, head, body })
   }
   return out
+}
+
+/** 형식은 자식 <Formats> 요소나 formats 속성에 있다. 둘 다 있으면 자식이 진짜고 속성은 만들다 남은 것(Column0 …)이 많아 자식을 우선한다 */
+function parseGridFormats(el: XmlElement): GridFormat[] {
+  const formats = child(el, 'Formats')
+  const out = formats ? parseFormatsEl(formats) : []
+  const attr = el.attrs.formats
+  if (attr) {
+    try {
+      for (const f of parseFormatsEl(parseXml(attr))) if (!out.some((x) => x.id === f.id)) out.push(f)
+    } catch {
+      /* 속성이 깨져 있으면 자식 요소만 */
+    }
+  }
+  return out
+}
+
+/** 머리글 여러 줄을 한 열의 이름으로 ("교양 공통") */
+export function headerLabels(f: GridFormat): string[] {
+  const labels: string[][] = Array.from({ length: f.colSizes.length }, () => [])
+  const sorted = [...f.head].sort((a, b) => a.row - b.row || a.col - b.col)
+  for (const c of sorted) {
+    if (!c.text) continue
+    for (let i = c.col; i < c.col + c.colspan && i < labels.length; i++) labels[i].push(c.text)
+  }
+  return labels.map((l) => [...new Set(l)].join(' '))
+}
+
+/** 형식을 본문 첫 줄 기준의 납작한 열 목록으로 (간단한 표용) */
+export function flatColumns(f: GridFormat): GridColumn[] {
+  const headers = headerLabels(f)
+  const cols: GridColumn[] = []
+  for (let i = 0; i < f.colSizes.length; i++) {
+    const cell = f.body.find((c) => c.row === 0 && c.col === i)
+    cols.push({
+      col: i,
+      header: headers[i] ?? '',
+      width: f.colSizes[i],
+      visible: f.colSizes[i] > 0,
+      bind: cell?.bind,
+      expr: cell?.expr,
+      text: cell?.text,
+      displayType: cell?.displayType,
+      editType: cell?.editType,
+      align: cell?.align,
+      combo: cell?.combo
+    })
+  }
+  return cols
 }
 
 function parseInnerItems(el: XmlElement): CodeItem[] | undefined {
@@ -242,10 +311,7 @@ function parseComponent(el: XmlElement, formW: number, formH: number): Component
     readonly: a.readonly === 'true',
     children: []
   }
-  if (el.name === 'Grid') {
-    const formats = a.formats ? parseGridFormats(a.formats) : []
-    c.grid = { formatId: a.formatid ?? 'default', formats, bindDataset: a.binddataset }
-  }
+  if (el.name === 'Grid') c.grid = { formatId: a.formatid ?? 'default', formats: parseGridFormats(el), bindDataset: a.binddataset }
   if (a.innerdataset) c.innerDataset = a.innerdataset.replace(/^@/, '')
   if (a.codecolumn) c.codeColumn = a.codecolumn
   if (a.datacolumn) c.dataColumn = a.datacolumn
@@ -310,7 +376,9 @@ export function parseXfdl(xml: string): FormModel {
   const bind = child(form, 'Bind')
   if (bind) {
     for (const b of elements(bind, 'BindItem')) {
-      binds.push({ compId: b.attrs.compid ?? '', propId: b.attrs.propid ?? 'value', datasetId: b.attrs.datasetid ?? '', columnId: b.attrs.columnid ?? '' })
+      const compPath = b.attrs.compid ?? ''
+      const compId = compPath.split('.').pop() ?? ''
+      binds.push({ compId, compPath, propId: b.attrs.propid ?? 'value', datasetId: b.attrs.datasetid ?? '', columnId: b.attrs.columnid ?? '' })
     }
   }
   const scriptEl = child(form, 'Script')
@@ -352,9 +420,14 @@ export function flattenComponents(list: Component[], dx = 0, dy = 0, out: { comp
   return out
 }
 
-/** 표가 실제로 쓰는 형식의 열 */
+/** 표가 실제로 쓰는 형식 */
+export function gridFormat(c: Component): GridFormat | undefined {
+  if (!c.grid) return undefined
+  return c.grid.formats.find((x) => x.id === c.grid!.formatId) ?? c.grid.formats[0]
+}
+
+/** 표가 실제로 쓰는 형식의 열 (본문 첫 줄 기준) */
 export function gridColumns(c: Component): GridColumn[] {
-  if (!c.grid) return []
-  const f = c.grid.formats.find((x) => x.id === c.grid!.formatId) ?? c.grid.formats[0]
-  return f?.columns ?? []
+  const f = gridFormat(c)
+  return f ? flatColumns(f) : []
 }

@@ -12,3 +12,5 @@ desktop/resources/THIRD-PARTY-NOTICES.txt
 Thumbs.db
 # 로컬 도구 설정
 .claude/
+# 미리보기용 실제 화면 파일 등 (npm run web, 개인 환경)
+desktop/.local/

@@ -3,12 +3,22 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import { DEFAULT_SETTINGS, type Settings } from '@common/ipc'
 
-/** userData 폴더(%APPDATA%\SCH Info)의 JSON 파일 하나 (LMS Dash 와 같은 방식: 임시 파일 → 이름 바꾸기) */
+/**
+ * userData 폴더(%APPDATA%\SCH Info)의 JSON 파일 하나 (LMS Dash 와 같은 방식: 임시 파일 → 이름 바꾸기).
+ * 경로는 처음 쓸 때 정한다 — 모듈을 불러올 때 정하면 index.ts 의 app.setPath('userData', …)(진단·테스트용 별도 폴더)보다
+ * 먼저 실행되어 실제 앱 폴더의 파일을 건드린다 (2026-10-28 진단 실행이 실제 credentials.json 을 지웠던 원인)
+ */
 export class JsonStore<T> {
-  readonly file: string
+  private readonly name: string
+  private path: string | null = null
 
   constructor(name: string) {
-    this.file = join(app.getPath('userData'), name)
+    this.name = name
+  }
+
+  get file(): string {
+    this.path ??= join(app.getPath('userData'), this.name)
+    return this.path
   }
 
   read(): T | null {

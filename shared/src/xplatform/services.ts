@@ -65,6 +65,14 @@ export function resolveFormUrl(prefixOrRef: string, file?: string): string {
   return SCH_WEB_BASE + rel + name
 }
 
+/** 화면 접두어(upj_ule_tkls)가 속한 모듈의 서비스 ("SvnNexcoreUPJ::standard.xpl"). 모르면 undefined */
+export function moduleTarget(pgmPath: string | undefined): string | undefined {
+  const mod = (pgmPath ?? '').split('_')[0]?.toUpperCase()
+  if (!mod || mod === 'FRAME') return undefined
+  const key = `SvnNexcore${mod}`
+  return SERVICE_TARGETS[key] ? `${key}::standard.xpl` : undefined
+}
+
 /** 화면 참조에서 프로그램 ID(파일명에서 확장자를 뗀 것) */
 export function programIdOf(fileName: string): string {
   const base = fileName.split('/').pop() ?? fileName

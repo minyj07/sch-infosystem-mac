@@ -41,6 +41,7 @@ import {
 } from '@shared/infosys/menu'
 import { USER_DIV, type MenuAllow, type UserInfo } from '@shared/infosys/types'
 import { XpError, XpSessionError, XpTransportError, type CallOptions, type CommonCallOptions } from '@shared/xplatform/client'
+import type { XpDataset } from '@shared/xplatform/dataset'
 import { resolveFormUrl } from '@shared/xplatform/services'
 import { ymd } from '@shared/format'
 import { errorMessage } from '@shared/util'
@@ -287,7 +288,7 @@ export class Controller {
     if (this.idleTimer) clearTimeout(this.idleTimer)
     this.idleTimer = setTimeout(() => {
       logger.info('세션 시간이 다 되어 자동 로그아웃')
-      void this.logout('세션 시간(2시간)이 지나 자동으로 로그아웃됐어요.')
+      void this.endSession('세션 시간(2시간)이 지나 자동으로 로그아웃됐어요.')
     }, SESSION_TIMEOUT_MS)
   }
 
@@ -302,7 +303,11 @@ export class Controller {
     }
   }
 
-  async logout(error?: string): Promise<void> {
+  /**
+   * 서버 세션을 끝낸다 (세션 키 반납 + 쿠키 삭제). 저장된 비밀번호는 그대로 두어 다음에 자동 로그인할 수 있게 —
+   * 창을 닫을 때와 세션 시간이 다 됐을 때 쓴다
+   */
+  async endSession(error?: string): Promise<void> {
     if (this.idleTimer) clearTimeout(this.idleTimer)
     this.idleTimer = null
     const g = this.state.auth.globals
@@ -314,10 +319,16 @@ export class Controller {
       }
     }
     await clearSession().catch((e: unknown) => logger.warn('세션 정리 실패:', errorMessage(e)))
-    clearCredentials()
     this.pending = null
     this.patch({ menu: { tree: [], top: [], leaves: [], myMenu: [] } })
     this.setAuth({ status: 'loggedOut', error })
+  }
+
+  /** 사용자가 직접 로그아웃: 세션을 끝내고 저장된 비밀번호도 지운다 */
+  async logout(): Promise<void> {
+    await this.endSession()
+    clearCredentials()
+    this.patch({ auth: { ...this.state.auth, autoLogin: false } })
   }
 
   async forgetPassword(): Promise<void> {
@@ -386,7 +397,7 @@ export class Controller {
     if (allow.allowed) {
       recordAccess(client, g, allow.pgmCode).then(
         (msgId) => {
-          if (msgId === 'MSGI0132') void this.logout('연결이 끊어졌어요. 다시 로그인해 주세요.')
+          if (msgId === 'MSGI0132') void this.endSession('연결이 끊어졌어요. 다시 로그인해 주세요.')
         },
         (e: unknown) => logger.warn('접근 이력 기록 실패:', errorMessage(e))
       )
@@ -433,29 +444,52 @@ export class Controller {
     return { ok: false, error: friendlyError(e) }
   }
 
+  /** 호출 결과를 로그에 (개인정보 없이: 처리 ID·데이터셋 이름·행 수·서버 메시지) */
+  private logTx(label: string, datasets: XpDataset[] | undefined, outcome: TxResult): void {
+    const inputs = (datasets ?? []).map((d) => `${d.id}[${d.columns.map((c) => c.id).join(',')}]×${d.rows.length}`).join(' ')
+    if (outcome.ok) {
+      const r = outcome.response
+      const outs = Object.values(r.datasets).map((d) => `${d.id}(${d.rows.length})`).join(',')
+      logger.info(`TX ${label} ← ${inputs || '-'} → ${r.msgId || 'OK'} ${r.msg ? `"${r.msg.slice(0, 120)}"` : ''} ${outs || '데이터셋 없음'}`)
+    } else {
+      logger.warn(`TX ${label} ← ${inputs || '-'} → 실패 code=${outcome.code ?? '-'} msgId=${outcome.msgId ?? '-'} "${outcome.error.slice(0, 200)}"${outcome.session ? ' (세션)' : ''}`)
+    }
+  }
+
   async transaction(opts: CallOptions): Promise<TxResult> {
+    const label = `${opts.trId} @${opts.target ?? '기본'}`
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const response = await client.call(opts)
         this.touch()
-        return { ok: true, response }
+        const r: TxResult = { ok: true, response }
+        this.logTx(label, opts.datasets, r)
+        return r
       } catch (e) {
         if (attempt === 0 && (await this.handleCallError(e))) continue
-        return this.txError(e)
+        const r = this.txError(e)
+        this.logTx(label, opts.datasets, r)
+        return r
       }
     }
     return { ok: false, error: '요청을 처리하지 못했어요.' }
   }
 
   async commonTransaction(opts: CommonCallOptions): Promise<TxResult> {
+    const label = `${opts.compNm}_pExecuteCommonService @${opts.target ?? '기본'} out=${Object.values(opts.outputs ?? {}).join(',')}`
+    const datasets = [...(opts.search ? [opts.search] : []), ...Object.values(opts.inputs ?? {}).map((i) => i.dataset)]
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const response = await client.commonCall(opts)
         this.touch()
-        return { ok: true, response }
+        const r: TxResult = { ok: true, response }
+        this.logTx(label, datasets, r)
+        return r
       } catch (e) {
         if (attempt === 0 && (await this.handleCallError(e))) continue
-        return this.txError(e)
+        const r = this.txError(e)
+        this.logTx(label, datasets, r)
+        return r
       }
     }
     return { ok: false, error: '요청을 처리하지 못했어요.' }
@@ -465,8 +499,10 @@ export class Controller {
     try {
       const url = resolveFormUrl(ref)
       const xml = await client.fetchText(url)
+      logger.info(`화면 정의 ${ref} (${xml.length}자)`)
       return { ok: true, xml, url }
     } catch (e) {
+      logger.warn(`화면 정의 ${ref} 실패: ${errorMessage(e)}`)
       return { ok: false, error: friendlyError(e) }
     }
   }

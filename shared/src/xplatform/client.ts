@@ -63,6 +63,8 @@ export interface CallOptions {
   params?: Record<string, string | undefined>
   /** 보낼 데이터셋. id 는 서버가 받는 이름 (예: ncFieldMap) */
   datasets?: XpDataset[]
+  /** 기대하는 응답 데이터셋 (서버 이름 → 클라이언트 이름). 실제 서버 호출에는 보내지 않고, 미리보기(데모)가 가짜 행을 만들 때만 참고한다 */
+  outputs?: Record<string, string>
   timeoutMs?: number
 }
 

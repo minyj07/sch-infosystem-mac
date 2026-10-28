@@ -142,8 +142,8 @@ export function SettingsPage(): ReactNode {
             <Row label={`${user.name} (${user.stdNo})`} desc={`${user.deptName}${g?.userIp ? ` · 접속 IP ${g.userIp}` : ''}${user.email ? ` · ${user.email}` : ''}`} />
           )}
           <AutoLoginRow on={!!auth.autoLogin} loginId={auth.savedLoginId} />
-          <Row label="창을 닫을 때 로그아웃" desc="앱을 끝낼 때 서버에 세션을 반납해요 (끄면 2시간 동안 서버 세션이 남아요).">
-            <Switch checked={s.logoutOnClose} onChange={(v) => update({ logoutOnClose: v })} label="창을 닫을 때 로그아웃" />
+          <Row label="창을 닫을 때 세션 반납" desc="앱을 끝낼 때 서버에 세션을 반납해요 (저장된 비밀번호는 그대로라 다음에 자동 로그인돼요). 끄면 2시간 동안 서버 세션이 남아요.">
+            <Switch checked={s.logoutOnClose} onChange={(v) => update({ logoutOnClose: v })} label="창을 닫을 때 세션 반납" />
           </Row>
           {auth.otherSessions && auth.otherSessions.length > 0 && (
             <Row label="다른 곳의 세션" desc={auth.otherSessions.map((o) => `${o.ip} · ${fmtServerDate(o.loginAt)}`).join(', ')}>

@@ -3,7 +3,10 @@
  * 주소 끝에 ?login 을 붙이면 로그인 화면, 로그인 화면에서 비밀번호를 sms 로 넣으면 추가인증 화면을 볼 수 있다.
  */
 import { DEFAULT_DIVISIONS, DEFAULT_SETTINGS, SESSION_TIMEOUT_MS, type AppApi, type AppState, type LoginResult } from '@common/ipc'
-import { DEMO_FORM_GRADES, DEMO_GLOBALS, DEMO_USER, demoCommonTransaction, demoMenu, demoTransaction } from '@shared/demo-data'
+import { DEMO_FORM_GRADES, DEMO_GLOBALS, DEMO_USER, demoCommonTransaction, demoFormColumns, demoMenu, demoMenuRows, demoTransaction } from '@shared/demo-data'
+import { buildMenuTree, leafMenus } from '@shared/infosys/menu'
+import type { MenuNode } from '@shared/infosys/types'
+import { flattenComponents, parseXfdl } from '@shared/xfdl/parse'
 import { makeDataset } from '@shared/xplatform/dataset'
 import { fetchHomeNotices, fetchMonthCalendar } from '@shared/infosys/home'
 import type { XpCaller } from '@shared/xplatform/client'
@@ -30,6 +33,14 @@ export function createDemoApi(): AppApi {
     for (const l of listeners) l(state)
   }
   const touch = (): void => set({ auth: { ...state.auth, lastActivityAt: Date.now() } })
+  // 개발 서버가 실제 화면 파일을 주면 (desktop/.local/sch-forms) 메뉴에 '실제 화면' 을 붙인다
+  if (!loginPreview) {
+    void loadRealForms().then((rows) => {
+      if (!rows.length) return
+      const tree = buildMenuTree([...demoMenuRows().filter((r) => r.level >= 1), ...rows])
+      set({ menu: { ...state.menu, tree, leaves: leafMenus(tree), loadedAt: Date.now() } })
+    })
+  }
   const caller: XpCaller = {
     call: async (o) => demoTransaction(o),
     commonCall: async (o) => demoCommonTransaction(o),
@@ -103,6 +114,10 @@ export function createDemoApi(): AppApi {
     },
     fetchForm: async (ref) => {
       await sleep(250)
+      const [pgmPath = '', pgmFile = ''] = ref.split('::')
+      const file = pgmFile.replace(/\?.*$/, '')
+      const real = await fetchRealForm(`${pgmPath.replace(/_/g, '/')}/${file}`)
+      if (real) return { ok: true, xml: real, url: `https://st.sch.ac.kr/web/${pgmPath.replace(/_/g, '/')}/${file}` }
       // 데모에는 화면 파일이 하나뿐이라 제목만 메뉴 이름으로 바꿔 보여 준다
       const leaf = state.menu.leaves.find((l) => `${l.pgmPath}::${l.pgmFile}` === ref)
       const xml = leaf ? DEMO_FORM_GRADES.replace('titletext="개인별 누적 성적 조회"', `titletext="${leaf.name}"`) : DEMO_FORM_GRADES
@@ -124,3 +139,66 @@ export function createDemoApi(): AppApi {
 
 /** 테스트·미리보기에서 쓰는 빈 데이터셋 */
 export const emptyDataset = makeDataset('EMPTY', [])
+
+/* ───────── 실제 화면 파일로 미리보기 (vite.web.config.ts 의 /sch-forms) ───────── */
+
+async function loadRealForms(): Promise<MenuNode[]> {
+  try {
+    const res = await fetch('/sch-forms/index.json')
+    if (!res.ok) return []
+    const list = (await res.json()) as { path: string; title: string }[]
+    const rows: MenuNode[] = [{ code: 'DEV', name: '실제 화면 (개발용)', level: 1, upCode: 'H001', leaf: false, order: 99, children: [] }]
+    const groups = new Set<string>()
+    list.forEach((f, i) => {
+      const parts = f.path.split('/')
+      const file = parts.pop() ?? ''
+      const groupName = parts.slice(0, 2).join('/')
+      const groupCode = `DEV_${parts.slice(0, 2).join('_')}`
+      if (!groups.has(groupCode)) {
+        groups.add(groupCode)
+        rows.push({ code: groupCode, name: groupName, level: 2, upCode: 'DEV', leaf: false, order: groups.size, children: [] })
+      }
+      const name = `${file.replace(/\.xfdl$/, '')}${f.title ? ` · ${f.title}` : ''}`
+      rows.push({ code: `DEV${String(i).padStart(4, '0')}`, name, level: 3, upCode: groupCode, leaf: true, order: i, pgmCode: `DEV${i}`, pgmPath: parts.join('_'), pgmFile: file, fullPath: `> 실제 화면 > ${groupName} > ${name}`, children: [] })
+    })
+    return rows
+  } catch {
+    return []
+  }
+}
+
+async function fetchRealForm(path: string): Promise<string | null> {
+  try {
+    const res = await fetch(`/sch-forms/${path}`)
+    if (!res.ok) return null
+    const xml = await res.text()
+    registerFormColumns(xml)
+    return xml
+  } catch {
+    return null
+  }
+}
+
+/** 가짜 응답 행을 만들 수 있게 화면이 정의한 데이터셋의 컬럼(정의·바인딩·표의 칸)을 기억한다 */
+function registerFormColumns(xml: string): void {
+  try {
+    const form = parseXfdl(xml)
+    const cols = new Map<string, Set<string>>()
+    const add = (ds: string, col: string): void => {
+      if (!ds || !col) return
+      let set = cols.get(ds)
+      if (!set) cols.set(ds, (set = new Set()))
+      set.add(col)
+    }
+    for (const d of form.datasets) for (const c of d.columns) add(d.id, c)
+    for (const b of form.binds) add(b.datasetId, b.columnId)
+    for (const { comp } of flattenComponents(form.components)) {
+      const ds = comp.grid?.bindDataset
+      if (!ds) continue
+      for (const f of comp.grid?.formats ?? []) for (const cell of f.body) if (cell.bind) add(ds, cell.bind)
+    }
+    for (const [ds, set] of cols) demoFormColumns[ds] = [...set]
+  } catch {
+    /* 화면을 못 읽으면 가짜 행 없이 */
+  }
+}

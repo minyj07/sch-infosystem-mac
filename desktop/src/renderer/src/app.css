@@ -938,3 +938,135 @@
     columns: 1;
   }
 }
+
+/* 끼워 넣은 화면의 제목 */
+.unit-title {
+  margin: 6px 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 자동 변환 화면: 읽기 쉽게 — 블록 간격·글자 크기·원래 모양의 표 */
+.form-page > .card,
+.form-page > .banner,
+.form-page > .form-notes,
+.form-page > .form-actions {
+  margin-bottom: 18px;
+}
+.form-page .card-title {
+  font-size: 16px;
+}
+.form-notes {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.form-notes p {
+  margin: 0;
+}
+.form-notes p + p {
+  margin-top: 5px;
+}
+.detail-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0 28px;
+}
+.detail-item {
+  grid-template-columns: minmax(104px, 34%) 1fr;
+  gap: 10px;
+  padding: 10px 6px;
+  font-size: 14.5px;
+}
+.detail-item dt {
+  align-self: center;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.detail-item dd {
+  font-weight: 600;
+}
+.detail-item.progress-item {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(104px, 14%) 1fr;
+}
+.muted-id {
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.progress {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--muted-soft);
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width var(--dur-enter) var(--ease-out);
+}
+.progress-text {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.data-table {
+  font-size: 13.5px;
+}
+.data-table th,
+.data-table td {
+  padding: 10px 12px;
+}
+.data-table th {
+  font-size: 12.5px;
+}
+.data-table.multi th,
+.data-table.matrix th {
+  text-align: center;
+  border-right: 1px solid var(--border);
+}
+.data-table.multi th:last-child,
+.data-table.matrix th:last-child {
+  border-right: 0;
+}
+.data-table th.row-head {
+  position: static;
+  text-align: left;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 650;
+  font-size: 13px;
+  white-space: nowrap;
+  border-right: 1px solid var(--border);
+}
+.data-table.multi td,
+.data-table.matrix td {
+  text-align: center;
+}
+.data-table.multi td.right {
+  text-align: right;
+}
+.data-table tr.rec-first:not(:first-child) td,
+.data-table tr.rec-first:not(:first-child) th {
+  border-top: 2px solid var(--border-strong);
+}
+.data-table td.muted {
+  color: var(--text-3);
+}
+.detail-card .table-wrap {
+  padding: 2px 2px 4px;
+}
