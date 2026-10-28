@@ -1,0 +1,62 @@
+appId: com.minyj.schinfo
+productName: SCH Info
+copyright: Copyright © 2026 minyj07
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - resources/**/*
+  - '!resources/THIRD-PARTY-NOTICES.txt'
+  - package.json
+asarUnpack:
+  - resources/**
+# 오픈소스 라이선스 안내문 (scripts/third-party-notices.mjs 가 만듦 — npm run notices) → 설치 폴더의 resources/ 에 그대로.
+extraResources:
+  - from: resources/THIRD-PARTY-NOTICES.txt
+    to: THIRD-PARTY-NOTICES.txt
+npmRebuild: false
+# Electron 실행 파일의 기능 스위치(퓨즈): 앱이 쓰지 않는 기능 중 다른 프로그램이 이 앱의 이름으로 코드를 돌리는 데 쓸 수 있는 것을 끈다 (LMS Dash 와 같은 설정)
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+compression: maximum
+electronLanguages:
+  - ko
+  - en-US
+win:
+  executableName: SCHInfo
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: SCHInfo-Setup-${version}.${ext}
+  shortcutName: SCH 종합정보시스템
+  uninstallDisplayName: SCH 종합정보시스템
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+portable:
+  artifactName: SCHInfo-${version}-portable.${ext}
+# macOS: Apple 개발자 서명 없이 임시(ad-hoc) 서명만 한다 → 처음 열 때 "확인되지 않은 개발자" 경고를 한 번 넘겨야 함
+mac:
+  icon: build/icon.png
+  category: public.app-category.education
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+dmg:
+  artifactName: SCHInfo-${version}-mac-${arch}.${ext}
+  title: SCH Info ${version}
+  format: ULFO
