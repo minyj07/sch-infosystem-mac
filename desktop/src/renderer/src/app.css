@@ -410,9 +410,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 8px 0 12px;
-  border-radius: 11px;
+  height: 44px;
+  padding: 0 8px 0 14px;
+  border-radius: 12px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-3);
@@ -424,7 +424,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   outline: none;
   min-width: 0;
 }
@@ -432,18 +432,18 @@
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .chip {
   position: relative;
   z-index: 1;
-  height: 30px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 15px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -463,11 +463,14 @@
 }
 .menu-cols {
   columns: 2;
-  column-gap: 16px;
+  column-gap: 18px;
 }
 .menu-card {
   break-inside: avoid;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
+}
+.menu-card .card-title {
+  font-size: 16.5px;
 }
 .menu-tree {
   display: flex;
@@ -476,22 +479,24 @@
 .menu-tree.depth-2,
 .menu-tree.depth-3,
 .menu-tree.depth-4 {
-  margin-left: 14px;
+  margin-left: 18px;
   border-left: 1px solid var(--border);
-  padding-left: 4px;
+  padding-left: 6px;
 }
 .group-row,
 .leaf-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  min-height: 34px;
-  padding: 4px 8px;
+  min-height: 44px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--text);
+  font-size: 15px;
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
   transition:
@@ -517,7 +522,7 @@
 }
 .group-count {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--text-3);
   font-weight: 600;
 }
@@ -536,11 +541,11 @@
   color: var(--accent-text);
 }
 .leaf-open {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--ok);
   background: var(--ok-soft);
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
 }
 

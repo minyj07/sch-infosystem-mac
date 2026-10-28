@@ -280,7 +280,7 @@ function MenuBranch({ node, depth, filter }: { node: MenuNode; depth: number; fi
     const opened = openPages.some((p) => p.menu.code === node.code)
     return (
       <button className={`leaf-row ${active ? 'active' : ''}`} onClick={(e) => void openMenu(node, { from: e.currentTarget })} title={node.fullPath ?? node.name}>
-        <ChevronRight size={14} className="leaf-arrow" />
+        <ChevronRight size={16} className="leaf-arrow" />
         <span className="leaf-name">{node.name}</span>
         {opened && <span className="leaf-open">열림</span>}
       </button>
@@ -289,7 +289,7 @@ function MenuBranch({ node, depth, filter }: { node: MenuNode; depth: number; fi
   return (
     <div className="menu-group">
       <button className="group-row" onClick={() => setOpen((v) => !v)} aria-expanded={expanded}>
-        <ChevronDown size={15} className={`group-arrow ${expanded ? '' : 'collapsed'}`} />
+        <ChevronDown size={17} className={`group-arrow ${expanded ? '' : 'collapsed'}`} />
         <span className="group-name">{node.name}</span>
         <span className="group-count">{countLeaves(node)}</span>
       </button>
