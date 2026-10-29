@@ -5,6 +5,8 @@
 
 > 데스크톱 앱(`desktop/`)과 모바일 앱(`mobile/`)이 이 저장소의 본체입니다. 예전에 만든 "엔진을 Wine 으로 Mac 에서 돌리는 실행기"(`mac/`, `build.sh`)는 그대로 두었지만 더 손대지 않습니다.
 
+> **2026-10-29 · LMS Dash 에 합쳐졌습니다.** 이 저장소의 `shared/src/{xplatform,infosys,xfdl}`, 데스크톱 메인·화면, 모바일 화면을 [LMS Dash](https://github.com/minyj07/SCH-lms-dash) 로 옮겨(데스크톱 사이드바 '종합정보', 모바일 '종합정보' 탭, `desktop/src/*/infosys`, `mobile/src/infosys`) e-class 와 종합정보시스템을 한 앱에서 씁니다. 앞으로의 개발은 그쪽에서 하고, 이 저장소는 원본·참고용으로 둡니다 (아래 '[LMS Dash 와 합치기](#lms-dash-와-합치기)' 의 계획이 그대로 적용됨).
+
 ## 주요 기능
 
 - **앱 자체 로그인 화면** (사용자구분 · 학번 · 비밀번호, 자동 로그인) — 포털이나 XPLATFORM 엔진 설치 없이 바로 로그인

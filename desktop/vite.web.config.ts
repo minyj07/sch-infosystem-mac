@@ -42,8 +42,14 @@ function schFormsPlugin(): Plugin {
           return
         }
         const file = resolve(dir, `.${url}`)
-        if (!url.endsWith('.xfdl') || !file.startsWith(dir + sep) || !existsSync(file)) {
+        if (!url.endsWith('.xfdl') || !file.startsWith(dir + sep)) {
           next()
+          return
+        }
+        // 없는 화면 파일은 404 — next() 로 넘기면 Vite 가 index.html 로 대신 답해 데모가 그 HTML 을 화면 정의로 읽으려 든다
+        if (!existsSync(file)) {
+          res.statusCode = 404
+          res.end('not found')
           return
         }
         res.setHeader('content-type', 'text/xml; charset=utf-8')
