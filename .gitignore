@@ -1,4 +1,16 @@
-build/
-dist/
-out/
+# 옛 Mac 실행기(build.sh)의 결과물 — 저장소 루트에서만
+/build/
+/dist/
+/out/
+# 데스크톱 앱
+node_modules/
+desktop/out/
+desktop/dist/
+desktop/resources/THIRD-PARTY-NOTICES.txt
+*.log
 .DS_Store
+Thumbs.db
+# 로컬 도구 설정
+.claude/
+# 미리보기용 실제 화면 파일 등 (npm run web, 개인 환경)
+desktop/.local/
