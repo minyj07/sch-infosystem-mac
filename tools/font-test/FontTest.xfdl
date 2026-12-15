@@ -68,6 +68,8 @@
             </Format>
           </Formats>
         </Grid>
+        <Static id="t17" text="[돋움체 8] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일  ☑ ✓" position="absolute 10 535 970 559" style="font:돋움체,8;"/>
+        <Static id="t18" text="[Dotum 8 bold] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일" position="absolute 10 563 970 587" style="font:Dotum,8,bold;"/>
       </Layout>
     </Layouts>
     <Objects>

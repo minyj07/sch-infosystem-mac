@@ -48,7 +48,7 @@ jobs:
         run: |
           if [ -n "$COMPARE_REF" ]; then
             mkdir -p /tmp/old
-            git show "$COMPARE_REF:mac/Resources/xpl.sh" > /tmp/old/xpl.sh
+            git archive "$COMPARE_REF" mac/Resources | tar -x -C /tmp/old --strip-components=2
             echo "SETUP_XPL=/tmp/old/xpl.sh" >> "$GITHUB_ENV"
           else
             echo "SETUP_XPL=$XPL" >> "$GITHUB_ENV"
@@ -70,6 +70,9 @@ jobs:
           done
           ps aux | grep -i -E 'wine|XPlatform' | grep -v grep || true
           bash "$XPL" stop
+
+      - name: 임시 Wine 환경 두 개에서 로컬 조회와 더미 제출 및 첨부 검사
+        run: python3 tools/transaction-test/run.py
 
       - name: 글꼴 테스트 화면 캡처
         run: |

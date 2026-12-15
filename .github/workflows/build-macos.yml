@@ -6,6 +6,8 @@ on:
     branches: [main, master]
     paths:
       - "mac/**"
+      - "tools/test-launcher.sh"
+      - "tools/launcher-test/**"
       - "build.sh"
       - ".github/workflows/build-macos.yml"
 
@@ -23,8 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: xpl.sh 문법 검사 (macOS 기본 bash 3.2)
-        run: /bin/bash -n mac/Resources/xpl.sh
+      - name: 실행기 문법 및 병렬 회귀 검사 (macOS 기본 bash 3.2)
+        run: /bin/bash tools/test-launcher.sh
 
       - name: 앱 빌드 및 DMG 생성
         run: bash build.sh --dmg
@@ -35,6 +37,10 @@ jobs:
           plutil -lint "$APP/Contents/Info.plist"
           codesign --verify --deep --verbose=2 "$APP"
           lipo -info "$APP/Contents/MacOS/SCHLauncher"
+          for arch in arm64 x86_64; do
+            lipo "$APP/Contents/MacOS/SCHLauncher" -verify_arch "$arch"
+          done
+          hdiutil verify build/SCH-Infosystem.dmg
           "$APP/Contents/MacOS/SCHLauncher" &
           PID=$!
           sleep 12

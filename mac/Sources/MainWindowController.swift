@@ -13,11 +13,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let progressBar = NSProgressIndicator()
     private var setupButton: NSButton!
     private var launchButton: NSButton!
-    private var launchOnOpenBox: NSButton!
+    private var boldTextBox: NSButton!
 
     init(engine: Engine) {
         self.engine = engine
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 250),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 288),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = Config.appTitle
@@ -59,7 +59,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let launchOnOpen = NSButton(checkboxWithTitle: "앱을 열면 바로 종합정보시스템 실행",
                                     target: self, action: #selector(launchOnOpenChanged(_:)))
         launchOnOpen.state = Settings.launchOnOpen ? .on : .off
-        launchOnOpenBox = launchOnOpen
+
+        let boldText = NSButton(checkboxWithTitle: "종합정보시스템 글씨를 진하게 표시",
+                                target: self, action: #selector(boldTextChanged(_:)))
+        boldText.state = Settings.boldText ? .on : .off
+        boldText.toolTip = "다음에 종합정보시스템을 실행할 때 적용됩니다."
+        boldTextBox = boldText
 
         let tools = NSPopUpButton(frame: .zero, pullsDown: true)
         tools.addItem(withTitle: "문제 해결")
@@ -75,7 +80,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             tools.menu?.addItem(item)
         }
 
-        let stack = NSStackView(views: [title, statusLabel, detailLabel, progressBar, buttons, launchOnOpen, tools])
+        let stack = NSStackView(views: [title, statusLabel, detailLabel, progressBar, buttons, launchOnOpen, boldText, tools])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -98,7 +103,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func start() {
         refresh { [weak self] in
             guard let self = self else { return }
-            if self.status.ready && Settings.launchOnOpen {
+            if self.status.ready && !self.status.running && Settings.launchOnOpen {
                 self.launchClicked()
             }
         }
@@ -124,7 +129,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         setupButton.isHidden = ready
         launchButton.isHidden = !ready
         setupButton.isEnabled = !busy
-        launchButton.isEnabled = !busy
+        launchButton.isEnabled = !busy && !status.running
+        boldTextBox.isEnabled = !busy
         setupButton.keyEquivalent = ready ? "" : "\r"
         launchButton.keyEquivalent = ready ? "\r" : ""
 
@@ -199,7 +205,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func installRosetta() {
         setBusy(true)
         show("Rosetta 2 설치 중...", "관리자 암호를 입력하면 설치가 진행됩니다. 몇 분 걸릴 수 있습니다.")
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
             process.arguments = ["-e", "do shell script \"/usr/sbin/softwareupdate --install-rosetta --agree-to-license\" with administrator privileges"]
@@ -217,9 +223,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     // MARK: - 실행
 
     @objc private func launchClicked() {
-        guard status.ready, !busy else { return }
+        guard status.ready, !status.running, !busy else { return }
         setBusy(true)
-        show("종합정보시스템을 여는 중...", "잠시 후 종합정보시스템 로그인 화면이 뜹니다.")
+        show("종합정보시스템을 여는 중...", "학교 서버에서 접속 주소를 확인하고 글꼴을 적용합니다.")
         engine.launch { [weak self] error in
             guard let self = self else { return }
             self.busy = false
@@ -227,7 +233,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 self.hold("실행하지 못했습니다", error.message, seconds: 60)
                 self.alert("실행하지 못했습니다", error.message)
             } else {
-                self.hold("실행했습니다", "종합정보시스템 창이 곧 나타납니다(10~30초). 이 창은 닫아도 됩니다.", seconds: 30)
+                self.holdUntil = .distantPast
             }
             self.refresh(nil)
         }
@@ -235,6 +241,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func launchOnOpenChanged(_ sender: NSButton) {
         Settings.launchOnOpen = sender.state == .on
+    }
+
+    @objc private func boldTextChanged(_ sender: NSButton) {
+        Settings.boldText = sender.state == .on
+        hold(Settings.boldText ? "진한 글씨를 선택했습니다" : "보통 글씨를 선택했습니다",
+             "다음에 종합정보시스템을 실행할 때 적용됩니다.", seconds: 6)
     }
 
     // MARK: - 문제 해결

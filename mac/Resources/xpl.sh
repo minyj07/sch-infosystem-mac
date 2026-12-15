@@ -17,6 +17,7 @@
 #
 # macOS 기본 bash(3.2)에서 동작하도록 작성했습니다. 테스트용으로 아래 환경변수를 덮어쓸 수 있습니다.
 #   XPL_HOME, XPL_PREFIX, XPL_WINE, XPL_WINE_URL, XPL_WINE_SHA256, XPL_ENGINE_URL, XPL_XADL, XPL_KEY
+#   XPL_FONT_WEIGHT=regular 이면 이전 버전의 보통 굵기로 실행합니다.
 
 set -u
 
@@ -32,8 +33,9 @@ WINE_SIZE=185303032
 
 ENGINE_URL="${XPL_ENGINE_URL:-https://st.sch.ac.kr/web/install/Download/XPLATFORM9.2_SetupEngine_SCH.exe}"
 SPLASH_URL="https://st.sch.ac.kr/web/install/img/loading_img.gif"
-FONT_URL="https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic"
-XADL="${XPL_XADL:-https://st.sch.ac.kr/web/SCH.xadl}"
+LAUNCHER_URL="https://st.sch.ac.kr/web/index.jsp"
+SCHOOL_XADL="https://st.sch.ac.kr/web/SCH.xadl"
+XADL="${XPL_XADL:-$SCHOOL_XADL}"
 KEY="${XPL_KEY:-xui}"
 
 # 학교 런처(TPLSvc)가 쓰는 것과 같은 위치/이름
@@ -167,11 +169,13 @@ wine_user() {
 
 # .reg 파일(UTF-8)을 UTF-16LE 로 바꿔 regedit 으로 가져오기
 import_reg() {
-    local src="$1" tmp="$XPL_HOME/import.reg"
+    local src="$1" tmp="$XPL_HOME/import.reg" win_path result=1
     { printf '\xff\xfe'; iconv -f UTF-8 -t UTF-16LE "$src"; } >"$tmp" || return 1
-    w regedit /S "$(wine_env "$WINE" winepath -w "$tmp" 2>/dev/null | tr -d '\r')" >>"$LOG" 2>&1
-    wait_wineserver
+    if win_path="$(w winepath -w "$tmp" 2>>"$LOG")" && [ -n "$win_path" ]; then
+        w regedit /S "${win_path%$'\r'}" >>"$LOG" 2>&1 && wait_wineserver && result=0
+    fi
     rm -f "$tmp"
+    return "$result"
 }
 
 # 문자열 여러 개를 .reg 의 REG_MULTI_SZ 값(hex(7) 바이트 목록)으로
@@ -185,41 +189,45 @@ reg_multi_sz() {
 }
 
 # 설정 내용을 바꾸면 올려서, 이미 설치한 Mac 에도 다음 실행 때 다시 적용되게 합니다.
-SETTINGS_VERSION=5
+SETTINGS_VERSION=6
 
 # 한글 글꼴(나눔고딕), 글꼴 대체·연결, macOS 키보드 설정
 ensure_settings() {
-    local fdir="$PREFIX/drive_c/windows/Fonts" f="NanumGothic-Regular.ttf" face="NanumGothic"
-    mkdir -p "$fdir"
-    # 종합정보시스템은 글자를 안티앨리어싱 없이 그리는데, 이때 Wine 은 나눔고딕 Bold 파일이 있으면
-    # 돋움·굴림의 굵은 글씨를 굵게 그리지 못합니다. Regular 만 두면 Wine 이 굵게를 합성해 줍니다.
-    rm -f "$fdir/NanumGothic-Bold.ttf"
-    if [ ! -s "$fdir/$f" ]; then
-        if [ -s "$SCRIPT_DIR/fonts/$f" ]; then
-            cp "$SCRIPT_DIR/fonts/$f" "$fdir/$f"
-        else
-            download "$FONT_URL/$f" "$fdir/$f" 2060000 60 62 "한글 글꼴(나눔고딕) 내려받는 중" \
-                || log "font download failed: $f"
+    local fdir="$PREFIX/drive_c/windows/Fonts" f face file changed=no
+    # XPLATFORM 은 8~9pt 본문에 굵게 속성을 주지 않습니다. 기본 서체 자체를
+    # Wine 에서 별도 패밀리로 인식되는 ExtraBold 로 바꿔 본문과 표에도 적용합니다.
+    if [ "${XPL_FONT_WEIGHT:-}" = regular ]; then
+        f="NanumGothic-Regular.ttf"; face="NanumGothic"
+    else
+        f="NanumGothic-ExtraBold.ttf"; face="NanumGothicExtraBold"
+    fi
+    mkdir -p "$fdir" || die "Wine 글꼴 폴더를 만들 수 없습니다."
+    # 예전 설치본의 Bold 는 같은 패밀리의 Regular 와 충돌합니다.
+    if [ -f "$fdir/NanumGothic-Bold.ttf" ]; then
+        rm -f "$fdir/NanumGothic-Bold.ttf" || die "이전 글꼴을 갱신할 수 없습니다."
+        changed=yes
+    fi
+    for file in "$f" baekmuk-dotum.ttf; do
+        [ -s "$SCRIPT_DIR/fonts/$file" ] || die "앱에 필요한 글꼴이 없습니다. 앱을 다시 설치해 주세요."
+        if ! cmp -s "$SCRIPT_DIR/fonts/$file" "$fdir/$file"; then
+            cp "$SCRIPT_DIR/fonts/$file" "$fdir/$file" || die "한글 글꼴을 설치할 수 없습니다."
+            changed=yes
         fi
-    fi
-    if [ ! -s "$fdir/$f" ]; then
-        # 글꼴을 구하지 못한 경우엔 macOS 기본 한글 글꼴로 대신합니다.
-        face="Apple SD Gothic Neo"
-    fi
-    # 나눔고딕에 없는 한자와 기호(①, ㈜, Ⅰ, ㎡ 등)를 채울 백묵 돋움 (앱에 포함)
-    if [ -s "$SCRIPT_DIR/fonts/baekmuk-dotum.ttf" ] && [ ! -s "$fdir/baekmuk-dotum.ttf" ]; then
-        cp "$SCRIPT_DIR/fonts/baekmuk-dotum.ttf" "$fdir/baekmuk-dotum.ttf"
-    fi
-    [ -f "$PREFIX/.xpl-settings-v$SETTINGS_VERSION-$face" ] && return 0
+    done
+    local marker="$PREFIX/.xpl-settings-v$SETTINGS_VERSION-$face"
+    [ "$changed" = no ] && [ -f "$marker" ] && return 0
+    rm -f "$PREFIX"/.xpl-settings-* || die "이전 글꼴 설정을 갱신할 수 없습니다."
     progress 63 "한글 글꼴 설정 중..."
     local reg="$XPL_HOME/settings.reg" n latin_link hanja_link
-    if [ -s "$fdir/baekmuk-dotum.ttf" ]; then
-        latin_link="$(reg_multi_sz "NanumGothic-Regular.ttf,NanumGothic" "baekmuk-dotum.ttf,Baekmuk Dotum")"
-        hanja_link="$(reg_multi_sz "baekmuk-dotum.ttf,Baekmuk Dotum")"
-    else
-        latin_link="$(reg_multi_sz "NanumGothic-Regular.ttf,NanumGothic")"
-        hanja_link=""
+    local korean=("Dotum" "DotumChe" "Gulim" "GulimChe" "Batang" "BatangChe" "Gungsuh" "Malgun Gothic"
+                  "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕")
+    local fallback=("baekmuk-dotum.ttf,Baekmuk Dotum")
+    # macOS 에 이미 있는 글꼴로 체크 표시 등 KS X 1001 밖의 기호도 표시합니다.
+    if [ -f "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" ]; then
+        fallback+=("Arial Unicode.ttf,Arial Unicode MS")
     fi
+    latin_link="$(reg_multi_sz "$f,$face" "${fallback[@]}")"
+    hanja_link="$(reg_multi_sz "${fallback[@]}")"
     {
         printf 'Windows Registry Editor Version 5.00\r\n\r\n'
         # 지운 Bold 글꼴이 Wine 글꼴 캐시에 남아 있지 않도록 캐시를 비웁니다. (다음 실행 때 다시 만들어짐)
@@ -234,36 +242,29 @@ ensure_settings() {
         printf '"FontSmoothing"="2"\r\n"FontSmoothingType"=dword:00000001\r\n'
         printf '"FontSmoothingGamma"=dword:00000578\r\n"FontSmoothingOrientation"=dword:00000001\r\n\r\n'
         printf '[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes]\r\n'
-        for n in "Dotum" "DotumChe" "Gulim" "GulimChe" "Batang" "BatangChe" "Gungsuh" "Malgun Gothic" \
-                 "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕" "MS Shell Dlg" "MS Shell Dlg 2"; do
+        for n in "${korean[@]}" "MS Shell Dlg" "MS Shell Dlg 2"; do
             printf '"%s"="%s"\r\n' "$n" "$face"
         done
         printf '\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Replacements]\r\n'
-        for n in "Dotum" "DotumChe" "Gulim" "GulimChe" "Batang" "BatangChe" "Gungsuh" "Malgun Gothic" \
-                 "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕"; do
+        for n in "${korean[@]}"; do
             printf '"%s"="%s"\r\n' "$n" "$face"
         done
         # 윈도우처럼 글꼴에 없는 글자는 다른 글꼴로 이어 그리도록 글꼴 연결(SystemLink)을 겁니다.
         # - 학교 화면에 많은 Arial·Tahoma·Verdana 등 영문 글꼴: 한글은 나눔고딕, 한자·기호는 백묵 돋움
         # - 나눔고딕(돋움·굴림 대신 쓰는 글꼴): 한자·기호는 백묵 돋움
-        if [ "$face" = "NanumGothic" ]; then
-            printf '\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink]\r\n'
-            for n in "Arial" "Tahoma" "Verdana" "Microsoft Sans Serif" "MS Shell Dlg" "MS Shell Dlg 2" "Segoe UI" \
-                     "Times New Roman" "Courier New" "Lucida Sans Unicode" "Trebuchet MS" "Georgia" "Helvetica" \
-                     "Lucida Grande" "Liberation Sans" "DejaVu Sans"; do
-                printf '"%s"=hex(7):%s\r\n' "$n" "$latin_link"
-            done
-            if [ -n "$hanja_link" ]; then
-                for n in "NanumGothic" "Dotum" "DotumChe" "Gulim" "GulimChe" "Batang" "BatangChe" "Gungsuh" \
-                         "Malgun Gothic" "돋움" "돋움체" "굴림" "굴림체" "바탕" "바탕체" "궁서" "맑은 고딕"; do
-                    printf '"%s"=hex(7):%s\r\n' "$n" "$hanja_link"
-                done
-            fi
-        fi
-    } >"$reg"
-    import_reg "$reg" || log "registry import failed"
-    rm -f "$reg" "$PREFIX"/.xpl-settings-*
-    touch "$PREFIX/.xpl-settings-v$SETTINGS_VERSION-$face"
+        printf '\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink]\r\n'
+        for n in "Arial" "Tahoma" "Verdana" "Microsoft Sans Serif" "MS Sans Serif" "MS Shell Dlg" "MS Shell Dlg 2" \
+                 "Segoe UI" "Times New Roman" "Courier New" "Lucida Sans Unicode" "Trebuchet MS" "Georgia" \
+                 "Helvetica" "Lucida Grande" "Liberation Sans" "DejaVu Sans"; do
+            printf '"%s"=hex(7):%s\r\n' "$n" "$latin_link"
+        done
+        for n in "NanumGothic" "나눔고딕" "NanumGothicExtraBold" "나눔고딕 ExtraBold" "${korean[@]}"; do
+            printf '"%s"=hex(7):%s\r\n' "$n" "$hanja_link"
+        done
+    } >"$reg" || die "글꼴 설정 파일을 만들 수 없습니다."
+    import_reg "$reg" || die "한글 글꼴 설정을 적용하지 못했습니다. Wine 창을 닫고 다시 실행해 주세요."
+    rm -f "$reg"
+    touch "$marker" || die "글꼴 설정을 저장할 수 없습니다."
 }
 
 engine_ok() {
@@ -407,12 +408,76 @@ cmd_setup() {
 
 # ---------------------------------------------------------------- 실행
 
+# 학교 실행기의 접속 주소 한 개만 가져옵니다. 이 값이 비어 있으면 SCH.xadl 이
+# ExtCommon.getIPAddress()를 호출하는데 Wine 은 VPN 등 여러 주소를 쉼표로 잇습니다.
+# 로그인·메뉴·접근 이력에서 같은 값이 쓰이도록 하고, 응답의 SSO 값은 사용하지 않습니다.
+school_address() (
+    set -o pipefail
+    # index.jsp 는 Windows 브라우저일 때만 XPLATFORM 용 전역값을 돌려줍니다.
+    curl -q -fsS --proto '=https' --connect-timeout 5 --max-time 12 --max-filesize 65536 \
+        -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36' \
+        -w '\nXPL_LOCAL=%{local_ip}\n' "$LAUNCHER_URL" 2>>"$LOG" |
+    /usr/bin/perl -0777 -e '
+        sub valid_ip {
+            my ($ip) = @_;
+            return 0 unless defined $ip && $ip =~ /\A[0-9]{1,3}(?:\.[0-9]{1,3}){3}\z/;
+            my @parts = split /\./, $ip;
+            return 0 if grep { $_ > 255 || /^0./ } @parts;
+            return $parts[0] > 0 && $parts[0] != 127 && $parts[0] < 224 &&
+                   !($parts[0] == 169 && $parts[1] == 254);
+        }
+        $_ = <STDIN> // exit 1;
+        my ($local) = /\nXPL_LOCAL=([^\n]*)\n?\z/;
+        my @globals = /\bstrGlobalvalue\s*=\s*["\x27]([^"\x27\r\n]*)["\x27]/g;
+        if (@globals == 1) {
+            my @fields = split /,/, $globals[0], -1;
+            my @ips = map { /^gv_UserIp=(.*)$/ } @fields;
+            if (@ips == 1 && valid_ip($ips[0]) && !grep { !/^\w+=/ } @fields) {
+                print "school $ips[0]"; exit;
+            }
+        }
+        # 페이지 형식이 바뀌면 해당 HTTPS 연결에 실제로 쓰인 인터페이스만 사용합니다.
+        if (valid_ip($local)) { print "route $local"; exit; }
+        exit 1;
+    '
+)
+
+# 설정부터 엔진이 종료될 때까지 같은 Wine 환경에서 2개를 띄우지 않습니다.
+# bash 3.2 에서도 동작하도록 이미 사용하는 Perl 로 열린 파일에 잠금을 겁니다.
+# 마지막 파일 핸들이 닫히면 잠금이 풀리므로 비정상 종료 때도 수동 정리가 필요 없습니다.
+lock_launch() {
+    exec 9>>"$PREFIX/.xpl-launch.lock" || return 1
+    /usr/bin/perl -MFcntl=:flock -e 'open my $f, ">&=9" or die; flock($f, LOCK_EX | LOCK_NB) or exit 1'
+}
+
+# 업데이트 전부터 열려 있던 창도 확인합니다. 다른 Wine 환경의 실행은 무관합니다.
+engine_open() {
+    [ -f "$ENGINE_DIR/XPlatform.exe" ] && command -v lsof >/dev/null 2>&1 &&
+        lsof -nP -t -a -d txt "$ENGINE_DIR/XPlatform.exe" >/dev/null 2>&1
+}
+
+engine_running() {
+    if [ -f "$PREFIX/.xpl-launch.lock" ] && ! (lock_launch); then return 0; fi
+    engine_open
+}
+
 xml_attr() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/"/\&quot;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
 cmd_launch() {
-    local gv="${1:-gv_UserDiv=,gv_SsoId=,gv_formUrl=,gv_UserIp=,gv_SsoEcd=}"
+    local gv="${1:-}" address ip=""
     find_wine || die "Wine 이 설치되어 있지 않습니다. 먼저 설치를 진행해 주세요."
     engine_ok || die "XPLATFORM 엔진이 설치되어 있지 않습니다. 먼저 설치를 진행해 주세요."
+    if ! lock_launch || engine_open; then
+        die "종합정보시스템이 이미 실행 중입니다. Dock에서 Wine 창을 확인해 주세요."
+    fi
+    if [ -z "$gv" ]; then
+        if [ "$XADL" = "$SCHOOL_XADL" ]; then
+            address="$(school_address)" || die "학교 서버에서 접속 주소를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 실행해 주세요."
+            ip="${address#* }"
+            log "접속 주소 확인 (${address%% *})"
+        fi
+        gv="gv_UserDiv=,gv_SsoId=,gv_formUrl=,gv_UserIp=$ip,gv_SsoEcd="
+    fi
     # 앱이 업데이트되며 글꼴 설정이 바뀌었으면 여기서 다시 적용합니다. (이미 최신이면 바로 넘어감)
     ensure_settings
 
@@ -421,11 +486,11 @@ cmd_launch() {
     ll_unix="$PREFIX/drive_c/users/$wuser/AppData/LocalLow/TOBESOFT/XPLATFORM"
     ll_win="C:\\users\\$wuser\\AppData\\LocalLow\\TOBESOFT\\XPLATFORM"
     comp_win="$ll_win\\SCH\\Component\\"
-    mkdir -p "$ll_unix/9.2/Cache" "$ll_unix/SCH/Component"
+    mkdir -p "$ll_unix/9.2/Cache" "$ll_unix/SCH/Component" || die "실행 설정 폴더를 만들 수 없습니다."
 
     splash=""
-    if [ ! -s "$ll_unix/SCH/Component/loading_img.gif" ]; then
-        curl -fsSL --connect-timeout 10 -o "$ll_unix/SCH/Component/loading_img.gif" "$SPLASH_URL" >>"$LOG" 2>&1 \
+    if [ "$XADL" = "$SCHOOL_XADL" ] && [ ! -s "$ll_unix/SCH/Component/loading_img.gif" ]; then
+        curl -fsSL --connect-timeout 5 --max-time 10 -o "$ll_unix/SCH/Component/loading_img.gif" "$SPLASH_URL" >>"$LOG" 2>&1 \
             || rm -f "$ll_unix/SCH/Component/loading_img.gif"
     fi
     [ -s "$ll_unix/SCH/Component/loading_img.gif" ] && splash="${comp_win}loading_img.gif"
@@ -433,29 +498,27 @@ cmd_launch() {
     # TPLSvc 와 같은 방식: 전역값을 Cache\xplXXXX.tmp 에 NUL 로 끝나게 쓰고, xplatform.xml 에 파일명을 적습니다.
     rm -f "$ll_unix/9.2/Cache"/xpl*.tmp
     tmpname="$(printf 'xpl%04X.tmp' $(( (RANDOM << 1) % 65536 )))"
-    printf '%s\0' "$gv" >"$ll_unix/9.2/Cache/$tmpname"
+    (umask 077; printf '%s\0' "$gv" >"$ll_unix/9.2/Cache/$tmpname") || die "접속 정보를 저장할 수 없습니다."
 
-    cat >"$ll_unix/9.2/xplatform.xml" <<EOF
+    cat >"$ll_unix/9.2/xplatform.xml" <<EOF || die "실행 설정을 저장할 수 없습니다."
 <?xml version="1.0" encoding="utf-8"?>
 <xplatform>
   <settings/>
-  <key id="$(xml_attr "$KEY")" xadl="$(xml_attr "$XADL")" componentpath="$(xml_attr "$comp_win")" errfile="xplatform.xml" globalvalue="$tmpname" splashimage="$(xml_attr "$splash")" loadingimage="$(xml_attr "$splash")" commthreadcount="3" commthreadwaittime="1" version="9.2" onlyone="false" showiniterror="false" usewininet="true" splashmessage=""/>
+  <key id="$(xml_attr "$KEY")" xadl="$(xml_attr "$XADL")" componentpath="$(xml_attr "$comp_win")" globalvalue="$tmpname" splashimage="$(xml_attr "$splash")" loadingimage="$(xml_attr "$splash")" commthreadcount="3" commthreadwaittime="1" version="9.2" onlyone="false" showiniterror="false" usewininet="true" splashmessage=""/>
 </xplatform>
 EOF
 
-    # macOS 의 bash 3.2 는 $( ) 안의 case 패턴 괄호를 잘못 해석하므로 밖에서 계산합니다.
+    # 로그에는 주소·인증값·개인정보가 들어갈 수 있는 URL을 남기지 않습니다.
     local sso=yes
     case "$gv" in *gv_SsoId=,*|*gv_SsoId=) sso=no ;; esac
-    log "launch key=$KEY xadl=$XADL sso=$sso"
+    log "launch sso=$sso"
     cd "$ENGINE_DIR" || die "엔진 폴더를 열 수 없습니다."
-    nohup env WINEPREFIX="$PREFIX" WINEDEBUG="${WINEDEBUG:--all}" LANG=ko_KR.UTF-8 LC_ALL=ko_KR.UTF-8 \
-        WINEDLLOVERRIDES="winemenubuilder.exe=d" \
-        "$WINE" "$ENGINE_WIN\\XPlatform.exe" -K "'$KEY'" -X "'$XADL'" >>"$LOG" 2>&1 </dev/null &
+    (
+        trap '' HUP
+        w "$ENGINE_WIN\\XPlatform.exe" -K "'$KEY'" -X "'$XADL'" 9>&-
+        log "engine exit=$?"
+    ) >>"$LOG" 2>&1 </dev/null &
     echo "LAUNCHED $!"
-}
-
-engine_running() {
-    pgrep -f 'XPlatform\.exe' >/dev/null 2>&1
 }
 
 cmd_status() {

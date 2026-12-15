@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FDL version="1.4">
+  <TypeDefinition url="typedef.xml"/>
+  <Form id="Local" classname="Local" position="absolute 0 0 360 120" titletext="로컬 통신 시험" onload="startTest">
+    <Layouts><Layout/></Layouts>
+    <Objects>
+      <Dataset id="ds"><ColumnInfo><Column id="MSG" type="STRING" size="256"/></ColumnInfo></Dataset>
+      <HttpObject id="uploadObject" retry="0"/>
+    </Objects>
+    <Script type="xscript4.0"><![CDATA[
+function startTest(obj:Form, e:LoadEventInfo) {
+    transaction("begin", "Mock::cpj/begin", "", "", "USER_IP=" + gv_UserIp, "result", true, 0, false);
+}
+function result(id, code, message) {
+    if (code != 0) {
+        application.exit();
+        return;
+    }
+    if (id == "begin") {
+        transaction("query", "Mock::upj/query", "", "ds=result", "ncTrId=query USER_IP=" + gv_UserIp, "result", true, @BINARY@, @COMPRESS@);
+    } else if (id == "query" && ds.getColumn(0, "MSG") == "조회 완료") {
+        ds.setColumn(0, "MSG", "시험 제출");
+        transaction("submit", "Mock::upj/submit", "form=ds:U", "", "ncTrId=submit USER_IP=" + gv_UserIp, "result", true, @BINARY@, @COMPRESS@);
+    } else if (id == "submit") {
+        var file = new VirtualFile();
+        if (file.open("첨부 확인.txt", VirtualFile.openRead | VirtualFile.openBinary)) {
+            var sent = uploadObject.upload("http://127.0.0.1:@PORT@/attach?filename=첨부 확인.txt", 0, file, false);
+            file.close();
+            if (sent) transaction("done", "Mock::cpj/done", "", "", "USER_IP=" + gv_UserIp, "result", true, 0, false);
+        }
+    } else {
+        application.exit();
+    }
+}
+]]></Script>
+  </Form>
+</FDL>

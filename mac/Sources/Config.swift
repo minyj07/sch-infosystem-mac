@@ -12,4 +12,9 @@ enum Settings {
         get { defaults.object(forKey: "launchOnOpen") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "launchOnOpen") }
     }
+
+    static var boldText: Bool {
+        get { defaults.object(forKey: "boldText") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "boldText") }
+    }
 }
