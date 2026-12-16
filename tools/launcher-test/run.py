@@ -1,5 +1,7 @@
 """각 시나리오에 독립된 가짜 Wine·curl을 제공하고 실제 xpl.sh를 병렬 실행한다."""
+import hashlib
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -9,12 +11,29 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 XPL = ROOT / "mac/Resources/xpl.sh"
-OUT = ROOT / "out"
+OUT = ROOT / "out/work/launcher-tests"
+WEB = "https://st.sch.ac.kr/web/"
+ORIGINAL = WEB + "SCH.xadl"
+DISPLAY = r"C:\SCHInfoDisplay\SCH.xadl"
 PUBLIC, LOCAL = "203.0.113.42", "192.168.1.7"
 GLOBALS = "gv_UserDiv=,gv_SsoId=,gv_formUrl=,gv_UserIp={},gv_SsoEcd="
 SSO = "gv_UserDiv=,gv_SsoId=test-id,gv_formUrl=,gv_UserIp={},gv_SsoEcd=test-token"
 
 CURL = r'''
+if [[ "${!#}" != "https://st.sch.ac.kr/web/index.jsp" ]]; then
+    url="${!#}"
+    echo "$url" >> "$XPL_HOME/static-requests"
+    [[ "$1" == -q && "$*" == *"--proto =https"* && "$*" != *--location* && "$*" != *"-L "* ]] || exit 3
+    case "$url" in
+        https://st.sch.ac.kr/web/SCH.xadl|https://st.sch.ac.kr/web/default_typedef.xml|https://st.sch.ac.kr/web/Css/Template.css) ;;
+        *) exit 3 ;;
+    esac
+    while [[ "$#" -gt 1 && "$1" != -o ]]; do shift; done
+    [[ "$1" == -o && -f "$XPL_HOME/${url##*/}" ]] || exit 22
+    cp "$XPL_HOME/${url##*/}" "$2" || exit 3
+    printf '%s' "${STATIC_CODE:-200}"
+    exit "${STATIC_EXIT:-0}"
+fi
 echo requested >> "$XPL_HOME/requests"
 [[ "$*" == *https://st.sch.ac.kr/web/index.jsp* && "$*" == *'XPL_LOCAL=%{local_ip}'* ]] || exit 3
 if [ -n "$HOLD" ]; then
@@ -32,6 +51,8 @@ case "$1" in
         cp "$3" "$XPL_HOME/imported.reg" || exit 3
         exit "${REG_CODE:-0}" ;;
     *XPlatform.exe)
+        [[ "$4" == "-X" ]] || exit 4
+        printf '%s' "$5" > "$XPL_HOME/xadl-arg"
         echo launched >> "$XPL_HOME/started"
         if [ -n "$HOLD_ENGINE" ]; then
             for i in {1..100}; do [ -f "$XPL_HOME/closed" ] && break; sleep 0.05; done
@@ -52,6 +73,7 @@ def wait_for(path):
 class Launcher:
     def __init__(self, home):
         self.home = home
+        self.script = XPL
         self.prefix = home / "prefix"
         drive = self.prefix / "drive_c"
         engine = drive / "Program Files (x86)/TOBESOFT/XPLATFORM/SCH"
@@ -77,7 +99,7 @@ class Launcher:
                    XPL_HOME=str(self.home), XPL_WINE=str(self.home / "wine"),
                    GLOBALS=SSO.format(PUBLIC), LOCAL=LOCAL, https_proxy="http://127.0.0.1:1")
         env.update(options)
-        result = subprocess.run(["/bin/bash", XPL, *args], env=env, timeout=12,
+        result = subprocess.run(["/bin/bash", self.script, *args], env=env, timeout=12,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         log = self.home / "xpl.log"
         output = result.stdout + (log.read_text() if log.is_file() else "")
@@ -93,6 +115,7 @@ class Launcher:
         count = len(calls.read_text().splitlines()) if calls.exists() else 0
         assert count == requests, f"주소 조회 {count}회 (기대 {requests}회)"
         key = ET.parse(self.config).find("key")
+        assert (self.home / "xadl-arg").read_text() == "'" + key.attrib["xadl"] + "'"
         data = self.config.parent / "Cache" / key.attrib["globalvalue"]
         assert data.parent == self.config.parent / "Cache" and data.match("xpl*.tmp")
         assert data.stat().st_mode & 0o077 == 0, "접속 정보 파일 권한이 너무 넓음"
@@ -116,12 +139,29 @@ def fonts(app):
     # 영문 글꼴을 지정한 표에서도 한글에는 선택한 굵기를, 한자에는 백묵을 쓴다.
     link = next(line for line in reg.splitlines() if line.startswith('"Arial"=hex(7):'))
     faces = bytes.fromhex(link.split(":", 1)[1].replace(",", " ")).decode("utf-16le")
-    assert faces.split("\0")[:2] == [
-        "NanumGothic-ExtraBold.ttf,NanumGothicExtraBold", "baekmuk-dotum.ttf,Baekmuk Dotum",
+    assert faces.split("\0")[:3] == [
+        "NanumGothic-ExtraBold.ttf,NanumGothicExtraBold", "NanumGothic.ttc,NanumGothicExtraBold",
+        "baekmuk-dotum.ttf,Baekmuk Dotum",
     ]
     assert faces.endswith("\0\0")
     for name in ("NanumGothic-ExtraBold.ttf", "baekmuk-dotum.ttf"):
         assert (font_dir / name).read_bytes() == (XPL.parent / "fonts" / name).read_bytes()
+
+
+def migrate_settings(app):
+    # 기존 앱을 최신 상태로 사용 중이던 경우에도 글꼴 파일을 바꾸지 않고 연결을 갱신한다.
+    font_dir = app.prefix / "drive_c/windows/Fonts"
+    font_dir.mkdir(parents=True)
+    for name in ("NanumGothic-Regular.ttf", "baekmuk-dotum.ttf"):
+        (font_dir / name).write_bytes((XPL.parent / "fonts" / name).read_bytes())
+    old = app.prefix / ".xpl-settings-v6-NanumGothic"
+    old.touch()
+    app.success(app.launch(XPL_FONT_WEIGHT="regular"))
+    assert not old.exists() and (app.prefix / ".xpl-settings-v7-NanumGothic").exists()
+    reg = (app.home / "imported.reg").read_text(encoding="utf-16")
+    link = next(line for line in reg.splitlines() if line.startswith('"Tahoma"=hex(7):'))
+    names = bytes.fromhex(link.split(":", 1)[1].replace(",", " ")).decode("utf-16le").split("\0")
+    assert names[:2] == ["NanumGothic-Regular.ttf,NanumGothic", "NanumGothic.ttc,NanumGothic"]
 
 
 def retry(app):
@@ -138,6 +178,88 @@ def custom(app):
     url = 'C:\\한글 & "테스트" <1>.xadl'
     key = app.success(app.launch(XPL_XADL=url), GLOBALS.format(""), requests=0)
     assert key.attrib["xadl"] == url
+    assert not (app.home / "static-requests").exists()
+
+
+def fixture(app, service="./frame/"):
+    # 학교 원문을 저장하거나 실행하지 않는다. 테스트용 사본에만 모의 자료의 해시를 고정한다.
+    files = {
+        "SCH.xadl": (
+            '<ADL><TypeDefinition url="default_typedef.xml"/><GlobalVariables url="globalvars.xml"/>'
+            '<Application themeid="SCH.xtheme" licenseurl="XPLATFORM_Client_License.xml">'
+            '<Style url="Css::Template.css"/></Application>'
+            '<Script type="xscript4.0"><![CDATA[// font:Dotum,9;\r\n// 한글]]></Script></ADL>'),
+        "default_typedef.xml": (
+            f'<TypeDefinition><Service url="{service}"/><Service url="{WEB}cpj/"/>'
+            f'<Update><Item url="{WEB}install/Component/"/></Update></TypeDefinition>'),
+        "Template.css": (
+            'Static { font : Dotum,9; }\r\nGrid { cellfont: Dotum,8,bold underline; '
+            'cellfont2:Dotum,9,bold; selectfont:Tahoma, 9, bold ; background:URL("theme://base/bg.png"); }'),
+    }
+    script = XPL.read_text()
+    for name, text in files.items():
+        data = text.encode("utf-8-sig")
+        (app.home / name).write_bytes(data)
+        prefix = f"verified('{name}', '"
+        script, count = re.subn(re.escape(prefix) + r"[0-9a-f]{64}", prefix + hashlib.sha256(data).hexdigest(), script)
+        assert count == 1
+    app.script = app.home / "xpl.sh"
+    app.script.write_text(script)
+    (app.home / "fonts").symlink_to(XPL.parent / "fonts", target_is_directory=True)
+
+
+def smoothing(app):
+    fixture(app)
+    key = app.success(app.launch())
+    assert key.attrib["xadl"] == DISPLAY
+    assert sorted((app.home / "static-requests").read_text().splitlines()) == sorted(
+        [ORIGINAL, WEB + "default_typedef.xml", WEB + "Css/Template.css"])
+    display = app.prefix / "drive_c/SCHInfoDisplay"
+    assert display.stat().st_mode & 0o077 == 0
+    assert all(f.stat().st_mode & 0o077 == 0 for f in display.iterdir())
+    assert not list(display.parent.glob(".sch-display.*"))
+    adl = ET.parse(display / "SCH.xadl")
+    assert adl.find("GlobalVariables").attrib["url"] == WEB + "globalvars.xml"
+    assert adl.find("Application").attrib == {
+        "licenseurl": WEB + "XPLATFORM_Client_License.xml", "themeid": WEB + "SCH.xtheme"}
+    assert adl.find("Application/Style").attrib["url"] == "Template.css"
+    assert (display / "SCH.xadl").read_bytes().split(b"<Script")[1] == (
+        app.home / "SCH.xadl").read_bytes().split(b"<Script")[1]
+    urls = [node.attrib["url"] for node in ET.parse(display / "default_typedef.xml").iter() if "url" in node.attrib]
+    assert urls == [WEB + "frame/", WEB + "cpj/", WEB + "install/Component/"]
+    css = (display / "Template.css").read_bytes()
+    assert b"Dotum,9,antialias;" in css and b"Dotum,8,bold underline antialias;" in css
+    assert b"cellfont2:Dotum,9,bold antialias;" in css
+    assert b"Tahoma, 9, bold antialias ;" in css
+    assert css.replace(b",antialias", b"").replace(b" antialias", b"") == (app.home / "Template.css").read_bytes()
+
+
+def original(app):
+    fixture(app)
+    assert app.success(app.launch(XPL_FONT_SMOOTHING="off")).attrib["xadl"] == ORIGINAL
+    assert not (app.home / "static-requests").exists()
+
+
+def fallback(app, changed=None, **env):
+    fixture(app, service=env.pop("service", "./frame/"))
+    if changed:
+        with (app.home / changed).open("ab") as stream:
+            stream.write(b"\n")
+    display = app.prefix / "drive_c/SCHInfoDisplay"
+    display.mkdir()
+    (display / "SCH.xadl").write_text("stale")
+    assert app.success(app.launch(**env)).attrib["xadl"] == ORIGINAL
+    assert (display / "SCH.xadl").read_text() == "stale"
+    assert not list(display.parent.glob(".sch-display.*"))
+
+
+def unsafe_display(app):
+    fixture(app)
+    outside = app.home / "elsewhere"
+    outside.mkdir()
+    (app.prefix / "drive_c/SCHInfoDisplay").symlink_to(outside, target_is_directory=True)
+    assert app.success(app.launch()).attrib["xadl"] == ORIGINAL
+    assert not list(outside.iterdir())
 
 
 def concurrent(app):
@@ -182,14 +304,23 @@ def test(case):
 if __name__ == "__main__":
     cases = {
         "공식 주소만 전달 · 글꼴 업데이트": fonts,
+        "기존 설치본의 보통 굵기 · macOS TTC 연결 갱신": migrate_settings,
         "레지스트리 실패 후 재시도 · 보통 굵기": retry,
         "사용자 지정 화면 XML": custom,
+        "공통 글꼴 효과 · 서비스 주소 · 스크립트 유지": smoothing,
+        "원본 모드로 실행": original,
+        "학교 외부 서비스 주소 차단": lambda app: fallback(app, service="https://example.invalid/"),
+        "리다이렉트 응답 무시": lambda app: fallback(app, STATIC_CODE="302"),
+        "정적 파일 전송 실패 시 원본 사용": lambda app: fallback(app, STATIC_EXIT="28"),
+        "글꼴 설정 폴더의 심볼릭 링크 거부": unsafe_display,
         "명시한 SSO 값 유지": lambda app: app.success(app.launch(SSO.format(LOCAL)), SSO.format(LOCAL), 0),
         "잘못된 주소로 실행 방지": lambda app: app.failure(app.launch(GLOBALS="", LOCAL="127.0.0.1")),
         "전송 실패 시 일부 응답 무시": lambda app: app.failure(app.launch(CURL_CODE="28")),
         "시작 중 중복 실행 방지": concurrent,
         "엔진 실행 중 잠금 · 종료 시 해제": running,
     }
+    for name in ("SCH.xadl", "default_typedef.xml", "Template.css"):
+        cases[name + " 변경 시 학교 원본 사용"] = lambda app, file=name: fallback(app, file)
     for name, invalid in [
         ("빈 값", ""), ("여러 주소", PUBLIC + ",10.0.0.2"),
         ("중복 필드", PUBLIC + ",gv_UserIp=10.0.0.2"), ("범위 오류", "256.1.2.3"),
@@ -197,7 +328,7 @@ if __name__ == "__main__":
     ]:
         cases[f"경로 주소로 대체 ({name})"] = lambda app, ip=invalid: app.success(
             app.launch(GLOBALS=SSO.format(ip)), GLOBALS.format(LOCAL))
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(exist_ok=True, parents=True)
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         list(pool.map(test, cases.items()))
     print(f"총 {len(cases)}개 검사 통과")

@@ -18,6 +18,7 @@
 # macOS 기본 bash(3.2)에서 동작하도록 작성했습니다. 테스트용으로 아래 환경변수를 덮어쓸 수 있습니다.
 #   XPL_HOME, XPL_PREFIX, XPL_WINE, XPL_WINE_URL, XPL_WINE_SHA256, XPL_ENGINE_URL, XPL_XADL, XPL_KEY
 #   XPL_FONT_WEIGHT=regular 이면 이전 버전의 보통 굵기로 실행합니다.
+#   XPL_FONT_SMOOTHING=off 이면 학교의 원본 XADL과 CSS를 그대로 실행합니다.
 
 set -u
 
@@ -189,7 +190,7 @@ reg_multi_sz() {
 }
 
 # 설정 내용을 바꾸면 올려서, 이미 설치한 Mac 에도 다음 실행 때 다시 적용되게 합니다.
-SETTINGS_VERSION=6
+SETTINGS_VERSION=7
 
 # 한글 글꼴(나눔고딕), 글꼴 대체·연결, macOS 키보드 설정
 ensure_settings() {
@@ -226,7 +227,9 @@ ensure_settings() {
     if [ -f "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" ]; then
         fallback+=("Arial Unicode.ttf,Arial Unicode MS")
     fi
-    latin_link="$(reg_multi_sz "$f,$face" "${fallback[@]}")"
+    # macOS에 내려받은 나눔고딕 모음이 있으면 Wine이 같은 패밀리의 TTF 대신
+    # 시스템 TTC를 등록할 수 있습니다. 두 파일명을 모두 연결해 선택한 굵기를 유지합니다.
+    latin_link="$(reg_multi_sz "$f,$face" "NanumGothic.ttc,$face" "${fallback[@]}")"
     hanja_link="$(reg_multi_sz "${fallback[@]}")"
     {
         printf 'Windows Registry Editor Version 5.00\r\n\r\n'
@@ -236,7 +239,7 @@ ensure_settings() {
         printf '[HKEY_CURRENT_USER\\Software\\Wine\\Mac Driver]\r\n'
         printf '"LeftCommandIsCtrl"="y"\r\n"RightCommandIsCtrl"="y"\r\n\r\n'
         # macOS 의 Wine 은 기본으로 글꼴을 부드럽게 그리지 않으므로 회색조 안티앨리어싱을 켭니다.
-        # (Wine 대화상자 등에 적용됩니다. 종합정보시스템 본문은 프로그램이 직접 안티앨리어싱 없이 그립니다.
+        # (Wine 대화상자 등에 적용됩니다. XPLATFORM 본문은 아래의 스타일에 별도로 지정합니다.
         #  서브픽셀 방식은 Retina 화면에서 색 번짐이 생겨 쓰지 않습니다.)
         printf '[HKEY_CURRENT_USER\\Control Panel\\Desktop]\r\n'
         printf '"FontSmoothing"="2"\r\n"FontSmoothingType"=dword:00000001\r\n'
@@ -266,6 +269,74 @@ ensure_settings() {
     rm -f "$reg"
     touch "$marker" || die "글꼴 설정을 저장할 수 없습니다."
 }
+
+# XPLATFORM은 화면 글자를 직접 그려 Wine 글꼴 설정만으로는 계단 현상이 남습니다.
+# 확인한 학교 배포본에만 XPLATFORM의 font 속성 antialias를 추가합니다.
+# 변경된 배포본, 다운로드/검증 오류, 사용자 지정 화면에서는 기존 실행 경로를 유지합니다.
+prepare_smooth_fonts() (
+    local work dest="$PREFIX/drive_c/SCHInfoDisplay" file pid failed=no
+    local jobs=()
+    umask 077
+    work="$(mktemp -d "$PREFIX/drive_c/.sch-display.XXXXXXXX")" || return 1
+    trap 'rm -rf "$work"' EXIT
+    cd "$work" || return 1
+    for file in SCH.xadl default_typedef.xml Css/Template.css; do
+        (
+            # 리다이렉트, 사용자 curl 설정, 로그인 정보 전달을 허용하지 않습니다.
+            code="$(curl -q -fsS --proto '=https' --connect-timeout 4 --max-time 8 --max-filesize 262144 \
+                -w '%{http_code}' -o "${file##*/}" "https://st.sch.ac.kr/web/$file" 2>/dev/null)" &&
+                [ "$code" = 200 ]
+        ) &
+        jobs+=("$!")
+    done
+    for pid in "${jobs[@]}"; do wait "$pid" || failed=yes; done
+    [ "$failed" = no ] || return 1
+    /usr/bin/perl - <<'PERL' || return 1
+use strict;
+use warnings;
+use Digest::SHA qw(sha256_hex);
+
+sub verified {
+    my ($file, $sha) = @_;
+    open my $in, '<:raw', $file or exit 1;
+    my $bytes = do { local $/; <$in> };
+    exit 1 unless defined $bytes && sha256_hex($bytes) eq $sha;
+    return $bytes;
+}
+sub save {
+    my ($file, $bytes) = @_;
+    open my $out, '>:raw', $file or exit 1;
+    print {$out} $bytes or exit 1;
+    close $out or exit 1;
+}
+my $adl = verified('SCH.xadl', '505d2f433c5eb5aa8328be380ee71f01f6f197c8c75b5daaea0c19e7b7715694');
+my $types = verified('default_typedef.xml', '718442562b0588ebf2e040135fa02c86221d96e373365d1e2c5c5791ab76a027');
+my $css = verified('Template.css', 'bfbd7ed1a8d56885e6ed8a928acd4954f84495ec9ad30dcefdfb1eded009cfde');
+
+# 실행 스크립트는 원문 그대로 둡니다. 라이선스, 구성 요소 업데이트, 화면,
+# 서비스 등은 학교 HTTPS 주소로 계속 읽고 CSS와 타입 정의만 옆에서 읽습니다.
+my $web = 'https://st.sch.ac.kr/web/';
+my ($header, $script) = split /(?=<Script )/, $adl, 2;
+exit 1 unless defined $script;
+$header =~ s{<GlobalVariables url="globalvars\.xml"/>}{<GlobalVariables url="${web}globalvars.xml"/>} or exit 1;
+$header =~ s{themeid="SCH\.xtheme"}{themeid="${web}SCH.xtheme"} or exit 1;
+$header =~ s{licenseurl="XPLATFORM_Client_License\.xml"}{licenseurl="${web}XPLATFORM_Client_License.xml"} or exit 1;
+$header =~ s{<Style url="Css::Template\.css"/>}{<Style url="Template.css"/>} or exit 1;
+$types =~ s{ url="\./}{ url="$web}g or exit 1;
+exit 1 if $types =~ / url="(?!https:\/\/st\.sch\.ac\.kr\/(?:web|sugang)\/)/;
+
+# 본문, 표의 셀·선택 행, 달력 등 모든 *font 속성의 서체/크기/기존 효과는 유지합니다.
+$css =~ s{(\b[a-z]*font2?[ \t]*:[ \t]*[A-Za-z]+,[ \t]*\d+)(,[ \t]*(?:bold(?: underline)?|underline))?(?=[ \t]*;)}
+         {$1 . ($2 ? "$2 antialias" : ",antialias")}egi or exit 1;
+save('Template.css', $css);
+save('default_typedef.xml', $types);
+save('SCH.xadl', $header . $script);
+PERL
+    [ ! -L "$dest" ] && mkdir -p "$dest" && chmod 700 "$dest" || return 1
+    for file in Template.css default_typedef.xml SCH.xadl; do
+        [ ! -L "$dest/$file" ] && [ ! -d "$dest/$file" ] && mv -f "$file" "$dest/$file" || return 1
+    done
+)
 
 engine_ok() {
     local f
@@ -494,6 +565,15 @@ cmd_launch() {
             || rm -f "$ll_unix/SCH/Component/loading_img.gif"
     fi
     [ -s "$ll_unix/SCH/Component/loading_img.gif" ] && splash="${comp_win}loading_img.gif"
+
+    if [ "$XADL" = "$SCHOOL_XADL" ] && [ "${XPL_FONT_SMOOTHING:-on}" = on ]; then
+        if prepare_smooth_fonts; then
+            XADL='C:\SCHInfoDisplay\SCH.xadl'
+            log "학교 공통 글꼴 부드럽게 표시"
+        else
+            log "화면 파일 검증 실패 또는 학교 업데이트로 원본 화면 사용"
+        fi
+    fi
 
     # TPLSvc 와 같은 방식: 전역값을 Cache\xplXXXX.tmp 에 NUL 로 끝나게 쓰고, xplatform.xml 에 파일명을 적습니다.
     rm -f "$ll_unix/9.2/Cache"/xpl*.tmp

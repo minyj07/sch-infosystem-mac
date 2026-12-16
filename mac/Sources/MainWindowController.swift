@@ -3,6 +3,7 @@ import AppKit
 /// 상태 표시 · 최초 설치 · 종합정보시스템 실행을 담당하는 메인 창
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let engine: Engine
+    private let openLmsPage: (LmsDashDestination) -> Void
     private var status = EngineStatus()
     private var busy = false
     private var holdUntil = Date.distantPast
@@ -14,10 +15,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var setupButton: NSButton!
     private var launchButton: NSButton!
     private var boldTextBox: NSButton!
+    private var smoothTextBox: NSButton!
 
-    init(engine: Engine) {
+    init(engine: Engine, openLmsPage: @escaping (LmsDashDestination) -> Void = LmsDashMenu.open) {
         self.engine = engine
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 288),
+        self.openLmsPage = openLmsPage
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 344),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = Config.appTitle
@@ -43,6 +46,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         detailLabel.textColor = .secondaryLabelColor
 
         progressBar.style = .bar
+        progressBar.controlSize = .small
         progressBar.isIndeterminate = false
         progressBar.minValue = 0
         progressBar.maxValue = 100
@@ -52,9 +56,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let launch = NSButton(title: "종합정보시스템 실행", target: self, action: #selector(launchClicked))
         setupButton = setup
         launchButton = launch
-        let buttons = NSStackView(views: [setup, launch])
-        buttons.orientation = .horizontal
-        buttons.spacing = 8
 
         let launchOnOpen = NSButton(checkboxWithTitle: "앱을 열면 바로 종합정보시스템 실행",
                                     target: self, action: #selector(launchOnOpenChanged(_:)))
@@ -63,8 +64,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let boldText = NSButton(checkboxWithTitle: "종합정보시스템 글씨를 진하게 표시",
                                 target: self, action: #selector(boldTextChanged(_:)))
         boldText.state = Settings.boldText ? .on : .off
-        boldText.toolTip = "다음에 종합정보시스템을 실행할 때 적용됩니다."
+        let smoothText = NSButton(checkboxWithTitle: "글자 가장자리 부드럽게",
+                                  target: self, action: #selector(smoothTextChanged(_:)))
+        smoothText.state = Settings.smoothText ? .on : .off
+        for option in [boldText, smoothText] {
+            let help = "다음에 종합정보시스템을 실행할 때 적용됩니다."
+            option.toolTip = help
+            option.setAccessibilityHelp(help)
+        }
         boldTextBox = boldText
+        smoothTextBox = smoothText
+        let fontOptions = NSStackView(views: [boldText, smoothText])
+        fontOptions.orientation = .horizontal
+        fontOptions.spacing = 16
 
         let tools = NSPopUpButton(frame: .zero, pullsDown: true)
         tools.addItem(withTitle: "문제 해결")
@@ -80,12 +92,32 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             tools.menu?.addItem(item)
         }
 
-        let stack = NSStackView(views: [title, statusLabel, detailLabel, progressBar, buttons, launchOnOpen, boldText, tools])
+        let buttons = NSStackView(views: [setup, launch, tools])
+        buttons.orientation = .horizontal
+        buttons.spacing = 8
+
+        let separator = NSBox()
+        separator.boxType = .separator
+        let reportTitle = NSTextField(labelWithString: "OZ 수강신청 확인서·시간표")
+        reportTitle.font = .systemFont(ofSize: 14, weight: .semibold)
+        let reportHelp = NSTextField(wrappingLabelWithString:
+            "‘조회된 데이터가 없습니다’가 뜨면 원래 화면의 학년도를 확인하세요.\n" +
+            "계절학기를 듣지 않았다면 하계는 1학기, 동계는 2학기로 바꿔 다시 여세요.")
+        reportHelp.font = .systemFont(ofSize: 12)
+        reportHelp.textColor = .secondaryLabelColor
+        let reports = NSButton(title: "LMS Dash에서 확인서·시간표 열기", target: self, action: #selector(reportsClicked))
+        reports.setAccessibilityHelp("Mac용 LMS Dash에서 수강신청 확인서와 시간표의 학기를 선택합니다.")
+
+        let stack = NSStackView(views: [title, statusLabel, detailLabel, progressBar, buttons, launchOnOpen,
+                                       fontOptions, separator, reportTitle, reportHelp, reports])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.setCustomSpacing(16, after: buttons)
-        stack.edgeInsets = NSEdgeInsets(top: 22, left: 24, bottom: 20, right: 24)
+        stack.setCustomSpacing(4, after: statusLabel)
+        stack.setCustomSpacing(4, after: progressBar)
+        stack.setCustomSpacing(14, after: fontOptions)
+        stack.setCustomSpacing(4, after: reportTitle)
+        stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -93,8 +125,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor),
-            detailLabel.widthAnchor.constraint(equalToConstant: 432),
-            progressBar.widthAnchor.constraint(equalToConstant: 432),
+            detailLabel.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -48),
+            progressBar.widthAnchor.constraint(equalTo: detailLabel.widthAnchor),
+            separator.widthAnchor.constraint(equalTo: detailLabel.widthAnchor),
+            reportHelp.widthAnchor.constraint(equalTo: detailLabel.widthAnchor),
         ])
     }
 
@@ -131,6 +165,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         setupButton.isEnabled = !busy
         launchButton.isEnabled = !busy && !status.running
         boldTextBox.isEnabled = !busy
+        smoothTextBox.isEnabled = !busy
         setupButton.keyEquivalent = ready ? "" : "\r"
         launchButton.keyEquivalent = ready ? "\r" : ""
 
@@ -247,6 +282,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         Settings.boldText = sender.state == .on
         hold(Settings.boldText ? "진한 글씨를 선택했습니다" : "보통 글씨를 선택했습니다",
              "다음에 종합정보시스템을 실행할 때 적용됩니다.", seconds: 6)
+    }
+
+    @objc private func smoothTextChanged(_ sender: NSButton) {
+        Settings.smoothText = sender.state == .on
+        hold(Settings.smoothText ? "글자 가장자리를 부드럽게 표시합니다" : "학교 원본 화면 설정을 사용합니다",
+             "다음에 종합정보시스템을 실행할 때 적용됩니다.", seconds: 6)
+    }
+
+    @objc private func reportsClicked() {
+        openLmsPage(.reports)
     }
 
     // MARK: - 문제 해결

@@ -25,6 +25,7 @@ COMPONENT = Path("AppData/LocalLow/TOBESOFT/XPLATFORM/SCH/Component/XComCmp.dll"
 FILE = "첨부 확인.txt"
 DATA = "로컬 첨부 검증\n".encode()
 ROUTES = ["/cpj/begin", "/upj/query", "/upj/submit", "/attach?filename=" + FILE, "/cpj/done"]
+FORM = "/web/frame/Local.xfdl"
 RESPONSE = """<?xml version="1.0" encoding="utf-8"?>
 <Root xmlns="http://www.tobesoft.com/platform/dataset" ver="5000">
   <Parameters><Parameter id="ErrorCode" type="int">0</Parameter></Parameters>
@@ -39,6 +40,19 @@ class Mock(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def do_GET(self):
+        data = self.server.resources.get(self.path)
+        if data is None:
+            self.send_error(404)
+            return
+        self.server.loaded.add(self.path)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream" if self.path.endswith(".xtheme")
+                         else "text/xml; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length", "0"))
@@ -55,7 +69,7 @@ class Mock(BaseHTTPRequestHandler):
         self.wfile.write(RESPONSE)
 
 
-def prepare(home, env, port, binary):
+def prepare(home, env, server, binary):
     # 설치본에서 실행 파일만 가져옵니다. 레지스트리, 쿠키 및 사용자 캐시는 복사하지 않습니다.
     prefix = home / "prefix"
     subprocess.run([WINE, "wineboot", "--init"], env=env, check=True, timeout=90)
@@ -72,16 +86,25 @@ def prepare(home, env, port, binary):
         shutil.copyfile(SOURCE / "prefix" / ENGINE / name, prefix / ENGINE / name)
     (user / COMPONENT).parent.mkdir(parents=True)
     shutil.copyfile(SOURCE / "prefix/drive_c/users" / user.name / COMPONENT, user / COMPONENT)
-    form = prefix / "drive_c/txntest"
+    # 글꼴 보정 때와 같이 시작 파일과 스타일은 로컬, 화면과 업무 요청은 서버에서 처리합니다.
+    form = prefix / "drive_c/SCHInfoDisplay"
     form.mkdir()
-    shutil.copyfile(prefix / ENGINE / "default.xtheme", form / "default.xtheme")
+    (form / "Template.css").write_text("Form { font:Dotum,9,antialias; }", encoding="utf-8")
+    server.resources = {"/web/default.xtheme": (prefix / ENGINE / "default.xtheme").read_bytes()}
+    server.loaded = set()
     for name in ("Local.xadl", "Local.xfdl", "typedef.xml", "globals.xml"):
         template = (HERE / name).read_text(encoding="utf-8")
-        text = template.replace("@PORT@", str(port)).replace("@BINARY@", "1" if binary else "0")
-        (form / name).write_text(text.replace("@COMPRESS@", "true" if binary else "false"), encoding="utf-8")
+        text = template.replace("@PORT@", str(server.server_port)).replace("@BINARY@", "1" if binary else "0")
+        data = text.replace("@COMPRESS@", "true" if binary else "false").encode()
+        if name in ("Local.xadl", "typedef.xml"):
+            (form / name).write_bytes(data)
+        if name != "Local.xadl":
+            server.resources[FORM if name == "Local.xfdl" else "/web/" + name] = data
 
 
 def check(server, address, binary):
+    if server.loaded != set(server.resources):
+        raise RuntimeError("모의 서버에서 화면 또는 화면 리소스를 불러오지 못했습니다.")
     paths = [path for path, _, _ in server.received]
     if paths != ROUTES:
         raise RuntimeError(f"전송 순서·횟수 오류 {paths}")
@@ -95,6 +118,8 @@ def check(server, address, binary):
             if FILE.encode() not in body or b"\r\n\r\n" + DATA + b"\r\n" + boundary + b"--" not in body:
                 raise RuntimeError("첨부 파일명 또는 내용이 다릅니다.")
             continue
+        if headers.get("Referer") != f"http://127.0.0.1:{server.server_port}{FORM}":
+            raise RuntimeError(f"{path} 요청에 원래 화면 주소가 누락됐습니다.")
         if binary and path.startswith("/upj/"):
             if not body.startswith(b"\xff\xad"):
                 raise RuntimeError("압축 이진 요청이 아닙니다.")
@@ -121,19 +146,19 @@ def test(binary):
         env.update(HOME=directory, TMPDIR=directory, XPL_WINE=str(WINE), XPL_HOME=directory,
                    XPL_PREFIX=str(home / "prefix"), WINEPREFIX=str(home / "prefix"), WINEDEBUG="-all",
                    LANG="ko_KR.UTF-8", LC_ALL="ko_KR.UTF-8", WINEDLLOVERRIDES="winemenubuilder.exe=d",
-                   MVK_CONFIG_LOG_LEVEL="0", XPL_XADL=r"C:\txntest\Local.xadl", XPL_KEY="txntest")
+                   MVK_CONFIG_LOG_LEVEL="0", XPL_XADL=r"C:\SCHInfoDisplay\Local.xadl", XPL_KEY="txntest")
         server.cookie = "JSESSIONID=" + secrets.token_hex(8)
         server.received = []
         server.timeout = 0.5
         try:
-            prepare(home, env, server.server_port, binary)
+            prepare(home, env, server, binary)
             subprocess.run(["/bin/bash", XPL, "launch", "gv_UserIp=" + address], check=True, env=env, timeout=60)
             deadline = time.monotonic() + 25
             while time.monotonic() < deadline and len(server.received) < len(ROUTES):
                 server.handle_request()
             check(server, address, binary)
             subprocess.run([WINESERVER, "-w"], env=env, check=True, timeout=15)
-            print(f"PASS {mode} · 세션 유지, 한글 조회, 더미 제출 1회, 첨부 파일명과 본문")
+            print(f"PASS {mode} · 원격 화면 주소, 세션 유지, 한글 조회, 더미 제출 1회, 첨부 파일명과 본문")
         except BaseException:
             # 이 시험의 WINEPREFIX 안에서만 정리합니다.
             subprocess.run([WINESERVER, "-k"], env=env, timeout=10)

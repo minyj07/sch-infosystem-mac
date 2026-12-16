@@ -40,6 +40,10 @@ final class LmsDashMenu: NSMenu {
     @objc private func openPage(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String,
               let page = LmsDashDestination(rawValue: name) else { return }
+        Self.open(page)
+    }
+
+    static func open(_ page: LmsDashDestination) {
         let workspace = NSWorkspace.shared
         guard let app = workspace.urlForApplication(withBundleIdentifier: Self.bundleID),
               let bundle = Bundle(url: app), bundle.bundleIdentifier == Self.bundleID else {

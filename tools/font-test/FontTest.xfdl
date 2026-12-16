@@ -4,8 +4,10 @@
   <Form id="FontTest" classname="FontTest" inheritanceid="" position="absolute 0 0 980 600" titletext="글꼴 테스트" style="font:arial,11;">
     <Layouts>
       <Layout>
-        <Static id="t01" text="[Dotum 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 8 970 30" style="font:Dotum,9;"/>
-        <Static id="t02" text="[Dotum 9 bold] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 32 970 54" style="font:Dotum,9,bold;"/>
+        <Static id="t01" text="[Dotum 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 8 480 30" style="font:Dotum,9;"/>
+        <Static id="t01aa" text="[부드럽게 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 490 8 970 30" style="font:Dotum,9,antialias;"/>
+        <Static id="t02" text="[Dotum 9 bold] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 32 480 54" style="font:Dotum,9,bold;"/>
+        <Static id="t02aa" text="[부드럽게 9 bold] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 490 32 970 54" style="font:Dotum,9,bold antialias;"/>
         <Static id="t03" text="[돋움 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 56 970 78" style="font:돋움,9;"/>
         <Static id="t04" text="[Gulim 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 80 970 102" style="font:Gulim,9;"/>
         <Static id="t05" text="[굴림 9] 가나다라 순천향대학교 종합정보시스템 수강신청 ABC abc 123" position="absolute 10 104 970 126" style="font:굴림,9;"/>
@@ -68,8 +70,10 @@
             </Format>
           </Formats>
         </Grid>
-        <Static id="t17" text="[돋움체 8] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일  ☑ ✓" position="absolute 10 535 970 559" style="font:돋움체,8;"/>
-        <Static id="t18" text="[Dotum 8 bold] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일" position="absolute 10 563 970 587" style="font:Dotum,8,bold;"/>
+        <Static id="t17" text="[돋움체 8] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일  ☑ ✓" position="absolute 10 535 480 559" style="font:돋움체,8;"/>
+        <Static id="t17aa" text="[부드럽게 8] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일  ☑ ✓" position="absolute 490 535 970 559" style="font:돋움체,8,antialias;"/>
+        <Static id="t18" text="[Dotum 8 bold] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일" position="absolute 10 563 480 587" style="font:Dotum,8,bold;"/>
+        <Static id="t18aa" text="[부드럽게 8 bold] 순천향대학교 종합정보시스템  학적 조회  신청  저장  제출  첨부 파일" position="absolute 490 563 970 587" style="font:Dotum,8,bold antialias;"/>
       </Layout>
     </Layouts>
     <Objects>

@@ -17,4 +17,9 @@ enum Settings {
         get { defaults.object(forKey: "boldText") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "boldText") }
     }
+
+    static var smoothText: Bool {
+        get { defaults.object(forKey: "smoothText") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "smoothText") }
+    }
 }

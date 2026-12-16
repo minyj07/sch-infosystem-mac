@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ADL version="1.1">
   <TypeDefinition url="typedef.xml"/>
-  <GlobalVariables url="globals.xml"/>
-  <Application id="Local" codepage="utf-8" language="Korean" themeid="default.xtheme" filesecurelevel="all" httpretry="0" httptimeout="5">
+  <GlobalVariables url="http://127.0.0.1:@PORT@/web/globals.xml"/>
+  <Application id="Local" codepage="utf-8" language="Korean" themeid="http://127.0.0.1:@PORT@/web/default.xtheme" filesecurelevel="all" httpretry="0" httptimeout="5">
     <Layout>
       <MainFrame id="mainframe" titletext="로컬 통신 시험" visible="false" position="absolute 0 0 360 120">
         <ChildFrame id="childframe" formurl="Base::Local.xfdl" showtitlebar="false"/>
       </MainFrame>
     </Layout>
+    <Style url="Template.css"/>
   </Application>
 </ADL>

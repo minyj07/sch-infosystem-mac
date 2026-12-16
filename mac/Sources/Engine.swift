@@ -29,6 +29,7 @@ final class Engine {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
         environment["XPL_FONT_WEIGHT"] = Settings.boldText ? "bold" : "regular"
+        environment["XPL_FONT_SMOOTHING"] = Settings.smoothText ? "on" : "off"
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

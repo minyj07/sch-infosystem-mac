@@ -5,7 +5,7 @@
     <Component type="Bin" id="VirtualFile" classname="VirtualFile" module="XComCmp" version="2012.11.29.1"/>
   </Components>
   <Services>
-    <Service prefixid="Base" type="form" url="./" version="0" communicationversion="0"/>
+    <Service prefixid="Base" type="form" url="http://127.0.0.1:@PORT@/web/frame/" version="0" communicationversion="0"/>
     <Service prefixid="Mock" type="JSP" url="http://127.0.0.1:@PORT@/" version="0" communicationversion="0" cachelevel="none"/>
   </Services>
 </TypeDefinition>

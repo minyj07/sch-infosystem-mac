@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FDL version="1.4">
-  <TypeDefinition url="typedef.xml"/>
+  <TypeDefinition url="..\typedef.xml"/>
   <Form id="Local" classname="Local" position="absolute 0 0 360 120" titletext="로컬 통신 시험" onload="startTest">
     <Layouts><Layout/></Layouts>
     <Objects>
