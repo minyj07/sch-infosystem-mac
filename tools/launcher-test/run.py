@@ -1,4 +1,5 @@
 """각 시나리오에 독립된 가짜 Wine·curl을 제공하고 실제 xpl.sh를 병렬 실행한다."""
+import fcntl
 import hashlib
 import os
 import re
@@ -54,6 +55,7 @@ case "$1" in
         [[ "$4" == "-X" ]] || exit 4
         printf '%s' "$5" > "$XPL_HOME/xadl-arg"
         echo launched >> "$XPL_HOME/started"
+        if [ -n "$SLOW_EXIT" ]; then sleep 0.15; fi
         if [ -n "$HOLD_ENGINE" ]; then
             for i in {1..100}; do [ -f "$XPL_HOME/closed" ] && break; sleep 0.05; done
         fi ;;
@@ -291,7 +293,6 @@ def running(app):
     raise AssertionError("엔진 종료 후에도 실행 차단됨")
 
 
-
 def template_profiles(app):
     users = app.prefix / "drive_c/users"
     for name in ("All Users", "Default", "default user", "PUBLIC"):
@@ -355,7 +356,6 @@ def independent_profiles(app, start):
 
 def pre_update(app):
     # 이전 1.1.1 실행기는 개별 prefix에만 잠금을 둔다.
-    import fcntl
     modern = buffered_app(app)
     with (app.prefix / ".xpl-launch.lock").open("ab") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
@@ -378,6 +378,24 @@ def unsafe_environment(app):
     assert app.call("setup", XPL_WINE="").returncode != 0 and not list(target.iterdir())
 
 
+def wait_for_exit(home):
+    # LAUNCHED는 시작 표시다. 백그라운드 실행기가 최종 로그를 쓰고 잠금을
+    # 반납하기 전에 임시 폴더를 지우면 드물게 로그가 다시 만들어진다.
+    lock = home / ".xpl-session.lock"
+    if not lock.exists():
+        return
+    deadline = time.monotonic() + 10
+    with lock.open("ab") as handle:
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return
+            except BlockingIOError:
+                if time.monotonic() > deadline:
+                    raise AssertionError("모의 엔진이 실행 잠금을 반납하지 않았습니다.")
+                time.sleep(0.02)
+
+
 def test(case):
     name, check = case
     with tempfile.TemporaryDirectory(prefix="실행 검사 ", dir=OUT) as tmp:
@@ -385,11 +403,14 @@ def test(case):
             check(Launcher(Path(tmp)))
         except Exception as error:
             raise AssertionError(name) from error
+        finally:
+            wait_for_exit(Path(tmp))
     print("PASS", name, flush=True)
 
 
 if __name__ == "__main__":
     cases = {
+        "종료 로그 기록까지 대기": lambda app: app.success(app.launch(SLOW_EXIT="1")),
         "Wine 사용자와 Default 템플릿 구분": template_profiles,
         "이중 버퍼 기본값 · 독립 Wine 경로": graphics_paths,
         "이전 버전 실행 중 중복 방지": pre_update,
