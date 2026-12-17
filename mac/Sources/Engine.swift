@@ -5,6 +5,7 @@ struct EngineStatus {
     var prefix = false
     var engine = false
     var running = false
+    var otherRunning = false
     /// "ok" | "missing" | "na"(인텔 Mac)
     var rosetta = "na"
     var logPath = ""
@@ -30,6 +31,7 @@ final class Engine {
         environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
         environment["XPL_FONT_WEIGHT"] = Settings.boldText ? "bold" : "regular"
         environment["XPL_FONT_SMOOTHING"] = Settings.smoothText ? "on" : "off"
+        environment["XPL_GRAPHICS"] = Settings.bufferedGraphics ? "buffered" : "classic"
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -41,8 +43,9 @@ final class Engine {
     private func run(_ arguments: [String],
                      onLine: ((String) -> Void)? = nil,
                      completion: @escaping (Int32, [String]) -> Void) {
+        // 대기 중에 표시 방식을 바꾸더라도 명령은 요청 시점의 환경에서 실행한다.
+        let process = makeProcess(arguments)
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = self.makeProcess(arguments)
             let pipe = Pipe()
             process.standardOutput = pipe
             do {
@@ -89,11 +92,13 @@ final class Engine {
                 case "prefix": status.prefix = pair[1] == "ok"
                 case "engine": status.engine = pair[1] == "ok"
                 case "running": status.running = pair[1] == "yes"
+                case "other_running": status.otherRunning = pair[1] == "yes"
                 case "rosetta": status.rosetta = pair[1]
                 case "log": status.logPath = pair[1]
                 default: break
                 }
             }
+            if status.otherRunning { status.running = true }
             completion(status)
         })
     }

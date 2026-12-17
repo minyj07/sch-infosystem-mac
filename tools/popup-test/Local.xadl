@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ADL version="1.1">
+  <TypeDefinition url="typedef.xml"/>
+  <GlobalVariables url="globals.xml"/>
+  <Application id="Local" codepage="utf-8" language="Korean" themeid="default.xtheme" filesecurelevel="all" httpretry="0" httptimeout="2">
+    <Layout>
+      <MainFrame id="mainframe" titletext="자체 팝업 시험" visible="false" position="absolute -12000 -12000 -11500 -11760">
+        <ChildFrame id="childframe" formurl="Base::Local.xfdl" showtitlebar="false"/>
+      </MainFrame>
+    </Layout>
+    <Style url="Template.css"/>
+  </Application>
+</ADL>

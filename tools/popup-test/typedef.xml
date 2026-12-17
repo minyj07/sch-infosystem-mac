@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TypeDefinition>
+  <Components>
+    <Component type="Bin" id="TextArea" classname="TextArea" module="XComCmp" version="2012.11.29.1"/>
+    <Component type="Bin" id="Button" classname="Button" module="XComCmp" version="2012.11.29.1"/>
+    <Component type="Bin" id="Static" classname="Static" module="XComCmp" version="2012.11.29.1"/>
+    <Component type="Bin" id="Dataset" classname="Dataset" module="XPlatformLib" version="2012.11.29.1"/>
+  </Components>
+  <Services>
+    <Service prefixid="Base" type="form" url="http://127.0.0.1:@PORT@/web/frame/" version="0" communicationversion="0"/>
+    <Service prefixid="Mock" type="JSP" url="http://127.0.0.1:@PORT@/" version="0" communicationversion="0" cachelevel="none"/>
+  </Services>
+</TypeDefinition>

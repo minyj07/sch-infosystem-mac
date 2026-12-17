@@ -19,18 +19,43 @@
 #   XPL_HOME, XPL_PREFIX, XPL_WINE, XPL_WINE_URL, XPL_WINE_SHA256, XPL_ENGINE_URL, XPL_XADL, XPL_KEY
 #   XPL_FONT_WEIGHT=regular 이면 이전 버전의 보통 굵기로 실행합니다.
 #   XPL_FONT_SMOOTHING=off 이면 학교의 원본 XADL과 CSS를 그대로 실행합니다.
+#   XPL_GRAPHICS=buffered (Mac 이중 버퍼) 또는 classic (기존 Wine 환경).
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-XPL_HOME="${XPL_HOME:-$HOME/Library/Application Support/SCHInfo}"
+ROOT_HOME="${XPL_HOME:-$HOME/Library/Application Support/SCHInfo}"
+# 기존 버전으로 돌아갈 수 있도록 Wine뿐 아니라 레지스트리·캐시·엔진도 분리합니다.
+# 직접 지정한 시험용 Wine이나 prefix의 기존 경로를 유지합니다.
+GRAPHICS="${XPL_GRAPHICS:-}"
+if [ -z "$GRAPHICS" ]; then
+    if [ -n "${XPL_WINE:-}${XPL_PREFIX:-}${XPL_WINE_URL:-}" ]; then GRAPHICS=classic; else GRAPHICS=buffered; fi
+fi
+BUFFERED_HOME="$ROOT_HOME/graphics-11.23"
+case "$GRAPHICS" in
+    buffered)
+        XPL_HOME="$BUFFERED_HOME"
+        OTHER_PREFIX="$ROOT_HOME/prefix"
+        WINE_BUNDLE="Wine Devel.app"
+        WINE_URL="${XPL_WINE_URL:-https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.23/wine-devel-11.23-macos-x64.tar.xz}"
+        WINE_SHA256="${XPL_WINE_SHA256:-65b8b5c9a3efce2c9048e3f1210d2e16800266fd641b4ed608a74332fad23a40}"
+        WINE_SIZE=225802776
+        ;;
+    classic)
+        XPL_HOME="$ROOT_HOME"
+        OTHER_PREFIX="$BUFFERED_HOME/prefix"
+        WINE_BUNDLE="Wine Stable.app"
+        WINE_URL="${XPL_WINE_URL:-https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-macos-x64.tar.xz}"
+        WINE_SHA256="${XPL_WINE_SHA256:-b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388}"
+        WINE_SIZE=185303032
+        ;;
+    *) echo "ERROR 올바른 화면 표시 방식을 선택해 주세요."; exit 2 ;;
+esac
 PREFIX="${XPL_PREFIX:-$XPL_HOME/prefix}"
+[ -z "${XPL_PREFIX:-}" ] || OTHER_PREFIX=""
 LOG="$XPL_HOME/xpl.log"
 DL_DIR="$XPL_HOME/downloads"
-
-WINE_URL="${XPL_WINE_URL:-https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-osx64.tar.xz}"
-WINE_SHA256="${XPL_WINE_SHA256:-b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388}"
-WINE_SIZE=185303032
+WINE_RELATIVE="$WINE_BUNDLE/Contents/Resources/wine/bin"
 
 ENGINE_URL="${XPL_ENGINE_URL:-https://st.sch.ac.kr/web/install/Download/XPLATFORM9.2_SetupEngine_SCH.exe}"
 SPLASH_URL="https://st.sch.ac.kr/web/install/img/loading_img.gif"
@@ -41,10 +66,15 @@ KEY="${XPL_KEY:-xui}"
 
 # 학교 런처(TPLSvc)가 쓰는 것과 같은 위치/이름
 ENGINE_WIN='C:\Program Files (x86)\TOBESOFT\XPLATFORM\SCH'
-ENGINE_DIR="$PREFIX/drive_c/Program Files (x86)/TOBESOFT/XPLATFORM/SCH"
+ENGINE_RELATIVE="drive_c/Program Files (x86)/TOBESOFT/XPLATFORM/SCH"
+ENGINE_DIR="$PREFIX/$ENGINE_RELATIVE"
 ENGINE_FILES="XPlatform.exe XPlatformLib92.dll XBasicLib92.dll XClassLib92.dll XHttpLib92.dll XMemPoolLib92.dll default.xtheme"
 
-mkdir -p "$XPL_HOME" "$DL_DIR"
+if [ -L "$BUFFERED_HOME" ]; then
+    echo "ERROR 새 Wine 환경의 저장 위치를 확인해 주세요."
+    exit 1
+fi
+mkdir -p "$XPL_HOME" "$DL_DIR" || exit 1
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$LOG"; }
 progress() { printf 'PROGRESS %s %s\n' "$1" "$2"; log "[$1%] $2"; }
@@ -56,13 +86,12 @@ find_wine() {
     WINE=""
     if [ -n "${XPL_WINE:-}" ]; then
         WINE="$XPL_WINE"
-    else
-        for c in "$XPL_HOME/wine/Wine Stable.app/Contents/Resources/wine/bin/wine" \
-                 "/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine"; do
-            if [ -x "$c" ]; then WINE="$c"; break; fi
-        done
+    elif [ -x "$XPL_HOME/wine/$WINE_RELATIVE/wine" ] && [ -x "$XPL_HOME/wine/$WINE_RELATIVE/wineserver" ]; then
+        WINE="$XPL_HOME/wine/$WINE_RELATIVE/wine"
+    elif [ "$GRAPHICS" = classic ] && [ -x "/Applications/$WINE_RELATIVE/wine" ]; then
+        WINE="/Applications/$WINE_RELATIVE/wine"
     fi
-    [ -n "$WINE" ] || return 1
+    [ -x "$WINE" ] || return 1
     WINESERVER="$(dirname "$WINE")/wineserver"
     [ -x "$WINESERVER" ] || WINESERVER="$(command -v wineserver 2>/dev/null || echo wineserver)"
     return 0
@@ -101,7 +130,7 @@ download() {
     local url="$1" dest="$2" size="$3" from="$4" to="$5" label="$6" pid cur pct
     rm -f "$dest.part"
     log "download $url -> $dest"
-    curl -fL --retry 3 --connect-timeout 20 -sS -o "$dest.part" "$url" >>"$LOG" 2>&1 &
+    curl -q -fL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 -sS -o "$dest.part" "$url" >>"$LOG" 2>&1 &
     pid=$!
     while kill -0 "$pid" 2>/dev/null; do
         if [ "$size" -gt 0 ] && [ -f "$dest.part" ]; then
@@ -126,7 +155,7 @@ ensure_wine() {
         log "wine: $WINE"
         return 0
     fi
-    local tarball="$DL_DIR/$(basename "$WINE_URL")"
+    local tarball="$DL_DIR/$(basename "$WINE_URL")" stage
     if [ ! -f "$tarball" ] || [ "$(sha256_of "$tarball")" != "$WINE_SHA256" ]; then
         download "$WINE_URL" "$tarball" "$WINE_SIZE" 2 40 "Wine 내려받는 중" \
             || die "Wine 다운로드에 실패했습니다. 인터넷 연결을 확인해 주세요."
@@ -136,11 +165,22 @@ ensure_wine() {
         die "내려받은 Wine 파일이 손상되었습니다. 다시 시도해 주세요."
     }
     progress 41 "Wine 압축 푸는 중..."
-    rm -rf "$XPL_HOME/wine"
-    mkdir -p "$XPL_HOME/wine"
-    tar -xJf "$tarball" -C "$XPL_HOME/wine" >>"$LOG" 2>&1 || die "Wine 압축 해제에 실패했습니다."
-    # curl 로 받은 파일엔 격리(quarantine) 속성이 없지만, 혹시 모를 경우를 대비해 제거
-    command -v xattr >/dev/null 2>&1 && xattr -dr com.apple.quarantine "$XPL_HOME/wine" 2>/dev/null
+    local target="$XPL_HOME/wine/$WINE_BUNDLE"
+    [ ! -L "$XPL_HOME/wine" ] && mkdir -p "$XPL_HOME/wine" || die "Wine 설치 경로를 확인해 주세요."
+    stage=$(mktemp -d "$XPL_HOME/wine/.extract.XXXXXXXX") || die "Wine 설치 폴더를 만들지 못했습니다."
+    if ! tar -xJf "$tarball" -C "$stage" >>"$LOG" 2>&1 ||
+       [ ! -x "$stage/$WINE_RELATIVE/wine" ] || [ ! -x "$stage/$WINE_RELATIVE/wineserver" ]; then
+        rm -rf "$stage"
+        die "Wine 압축 해제에 실패했습니다."
+    fi
+    if [ -e "$target" ] || [ -L "$target" ]; then
+        mv "$target" "$stage/previous" || die "기존 Wine 설치를 확인해 주세요."
+    fi
+    if ! mv "$stage/$WINE_BUNDLE" "$target"; then
+        [ ! -e "$stage/previous" ] || mv "$stage/previous" "$target"
+        die "Wine을 설치하지 못했습니다."
+    fi
+    rm -rf "$stage"
     rm -f "$tarball"
     find_wine || die "Wine 실행 파일을 찾지 못했습니다."
 }
@@ -158,14 +198,18 @@ ensure_prefix() {
 
 # 윈도우용 사용자 폴더 (drive_c/users/<이름>)
 wine_user() {
-    local d
+    # Wine 11.23은 사용자 폴더에 Default 템플릿도 만듭니다.
+    local d name current="${USER:-$(id -un)}" first=""
     for d in "$PREFIX/drive_c/users"/*; do
-        [ -d "$d" ] || continue
-        case "$(basename "$d")" in Public|public) continue ;; esac
-        basename "$d"
-        return 0
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
+        name="${d##*/}"
+        case "$(printf '%s' "$name" | LC_ALL=C tr '[:upper:]' '[:lower:]')" in
+            public|default|"default user"|"all users") continue ;;
+        esac
+        if [ "$name" = "$current" ]; then printf '%s\n' "$name"; return; fi
+        [ -n "$first" ] || first="$name"
     done
-    echo "${USER:-$(id -un)}"
+    printf '%s\n' "${first:-$current}"
 }
 
 # .reg 파일(UTF-8)을 UTF-16LE 로 바꿔 regedit 으로 가져오기
@@ -464,6 +508,7 @@ ensure_vcrun() {
 }
 
 cmd_setup() {
+    reserve_environment
     progress 1 "설치를 시작합니다"
     if [ "$(rosetta_state)" = "missing" ]; then
         die "Apple Silicon Mac 에서는 Rosetta 2 가 필요합니다. 터미널에서 'softwareupdate --install-rosetta --agree-to-license' 를 실행해 주세요."
@@ -532,12 +577,31 @@ engine_running() {
     engine_open
 }
 
+other_engine_running() (
+    [ -n "$OTHER_PREFIX" ] && [ -d "$OTHER_PREFIX" ] || return 1
+    PREFIX="$OTHER_PREFIX"
+    ENGINE_DIR="$PREFIX/$ENGINE_RELATIVE"
+    engine_running
+)
+
+# 표시 방식이 다른 두 실행기가 동시에 시작되어도 하나만 사용합니다.
+# 앱 업데이트 전부터 열려 있던 엔진은 기존 prefix의 잠금과 실행 파일로 감지합니다.
+reserve_environment() {
+    exec 8>>"$ROOT_HOME/.xpl-session.lock" || die "실행 상태를 확인할 수 없습니다."
+    /usr/bin/perl -MFcntl=:flock -e 'open my $f, ">&=8" or die; flock($f, LOCK_EX | LOCK_NB) or exit 1' \
+        || die "종합정보시스템이 이미 실행 중이거나 설치 중입니다."
+    if engine_running || other_engine_running; then
+        die "종합정보시스템이 이미 실행 중입니다. Dock에서 Wine 창을 확인해 주세요."
+    fi
+}
+
 xml_attr() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/"/\&quot;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
 cmd_launch() {
     local gv="${1:-}" address ip=""
     find_wine || die "Wine 이 설치되어 있지 않습니다. 먼저 설치를 진행해 주세요."
     engine_ok || die "XPLATFORM 엔진이 설치되어 있지 않습니다. 먼저 설치를 진행해 주세요."
+    reserve_environment
     if ! lock_launch || engine_open; then
         die "종합정보시스템이 이미 실행 중입니다. Dock에서 Wine 창을 확인해 주세요."
     fi
@@ -595,7 +659,7 @@ EOF
     cd "$ENGINE_DIR" || die "엔진 폴더를 열 수 없습니다."
     (
         trap '' HUP
-        w "$ENGINE_WIN\\XPlatform.exe" -K "'$KEY'" -X "'$XADL'" 9>&-
+        w "$ENGINE_WIN\\XPlatform.exe" -K "'$KEY'" -X "'$XADL'" 8>&- 9>&-
         log "engine exit=$?"
     ) >>"$LOG" 2>&1 </dev/null &
     echo "LAUNCHED $!"
@@ -606,7 +670,14 @@ cmd_status() {
     if [ -f "$PREFIX/system.reg" ]; then echo "prefix=ok"; else echo "prefix=missing"; fi
     if engine_ok; then echo "engine=ok"; else echo "engine=missing"; fi
     echo "rosetta=$(rosetta_state)"
-    if engine_running; then echo "running=yes"; else echo "running=no"; fi
+    if other_engine_running; then
+        echo "running=yes"
+        echo "other_running=yes"
+    else
+        if engine_running; then echo "running=yes"; else echo "running=no"; fi
+        echo "other_running=no"
+    fi
+    echo "graphics=$GRAPHICS"
     echo "log=$LOG"
 }
 
@@ -617,6 +688,7 @@ cmd_stop() {
 }
 
 cmd_reset() {
+    reserve_environment
     if find_wine; then wine_env "$WINESERVER" -k >>"$LOG" 2>&1; fi
     # 학교가 엔진을 바꿨을 수 있으니 엔진 설치파일도 다시 받도록 지웁니다. (Wine 은 유지)
     rm -rf "$PREFIX" "$DL_DIR"/XPLATFORM*.exe

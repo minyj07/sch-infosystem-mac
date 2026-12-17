@@ -33,7 +33,7 @@ XPlatform.exe -K 'xui' -X 'https://st.sch.ac.kr/web/SCH.xadl'
 
 - macOS 11 이상 (Intel, Apple Silicon 모두)
 - Apple Silicon Mac: Rosetta 2 (없으면 앱이 설치 버튼을 보여 줍니다)
-- 첫 설치 때 인터넷 (약 200MB 내려받음), 디스크 약 1.5GB
+- 첫 설치 때 인터넷 (약 240MB 내려받음), 디스크 여유 공간 약 2GB
 - 직접 빌드할 때만: Xcode 명령줄 도구
 
 ## 설치
@@ -70,11 +70,21 @@ xattr -dr com.apple.quarantine "/Applications/순천향 종합정보시스템.ap
 
 창의 **설치 시작**을 누르면 아래를 자동으로 설치합니다. 인터넷 속도에 따라 몇 분 걸립니다.
 
-1. Wine (macOS용 공식 빌드 [Gcenx/macOS_Wine_builds](https://github.com/Gcenx/macOS_Wine_builds) wine-stable 11.0, SHA-256 검증)
+1. [Wine 11.23 개발판](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.23) (기본) 또는 [Wine 11.0 안정판](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.0_1) (이전 방식). 실행기가 내려받은 압축 파일의 SHA-256을 검사합니다.
 2. 한글 글꼴 나눔고딕·백묵 돋움(앱에 포함)과 글꼴 대체·연결 설정
 3. 학교 서버의 `XPLATFORM9.2_SetupEngine_SCH.exe` 에서 엔진 파일 추출 + VC++ 2005 런타임
 
 설치 위치: `~/Library/Application Support/SCHInfo/`
+
+## 팝업에서 글자를 입력할 때마다 깜빡이는 경우
+
+1. 열어 둔 내용을 저장하고 종합정보시스템을 정상 종료합니다.
+2. 실행기에서 **팝업 깜빡임 줄이기**를 켭니다. 1.1.2부터 기본으로 켜져 있습니다. ‘설치 시작’이 보이면 한 번 눌러 별도 환경을 준비합니다.
+3. 종합정보시스템을 열고 다시 로그인합니다. 한글 입력기나 다른 프로그램과의 호환성 문제가 있으면 종료 후 체크를 해제해 기존 환경으로 돌아갈 수 있습니다.
+
+XPLATFORM의 일부 팝업은 입력할 때마다 투명 창 전체를 다시 그립니다. 새 방식은 [Wine의 Mac 화면 처리 변경](https://github.com/wine-mirror/wine/commit/b77a5f9b6009bbf7b94c225b7abea0d72943df9d)을 이용해 다음 화면을 별도 버퍼에 그린 뒤 표시합니다. 학교가 제공하는 팝업 스크립트나 제출 동작은 변경하지 않습니다.
+
+새 환경은 설치 폴더의 `graphics-11.23/`에 있습니다. 이전 환경의 `wine/`, `prefix/`, 로그인 정보와 캐시는 그대로 두며 새 환경으로 복사하지 않습니다. 두 환경을 동시에 실행할 수 없습니다. ‘Wine 환경 초기화’는 현재 선택한 환경의 엔진과 캐시만 지웁니다.
 
 ## 사용법
 
@@ -101,9 +111,9 @@ xattr -dr com.apple.quarantine "/Applications/순천향 종합정보시스템.ap
 | 작은 글씨가 울퉁불퉁하거나 뭉쳐 보임 | **글자 가장자리 부드럽게**를 켜고 종합정보시스템을 닫았다가 다시 여세요. 글씨가 너무 진하면 **종합정보시스템 글씨를 진하게 표시**를 끄세요. |
 | 글꼴 설정을 바꾼 뒤 특정 화면이 안 열림 | **글자 가장자리 부드럽게**를 끄고 종합정보시스템을 다시 열면 학교 원본 주소로 실행합니다. |
 | 학교가 엔진을 업데이트함 | 'Wine 환경 초기화…' (엔진 설치파일도 새로 받습니다) |
-| 원인을 알고 싶음 | '로그 파일 보기' (`~/Library/Application Support/SCHInfo/xpl.log`) |
+| 원인을 알고 싶음 | '로그 파일 보기'에서 선택한 환경의 `xpl.log` 확인 |
 
-XPLATFORM 자체 로그는 `~/Library/Application Support/SCHInfo/prefix/drive_c/users/<사용자>/AppData/LocalLow/TOBESOFT/XPLATFORM/9.2/XPLATFORM_.log` 에 있습니다.
+XPLATFORM 자체 로그는 선택한 환경 폴더 아래의 `prefix/drive_c/users/<사용자>/AppData/LocalLow/TOBESOFT/XPLATFORM/9.2/XPLATFORM_.log` 에 있습니다.
 
 ## 알려진 제한
 
@@ -132,6 +142,7 @@ XPLATFORM 자체 로그는 `~/Library/Application Support/SCHInfo/prefix/drive_c
 - `bash tools/test-launcher.sh`로 접속 주소 검증, 설정 복구, 중복 실행 방지 등을 독립된 환경에서 병렬로 확인합니다.
 - macOS에서는 위 명령으로 글꼴 설정 네 조합과 보고서 바로가기도 검사합니다. 창 배치와 접근성 설명 검사는 그래픽 세션이 있을 때 실행합니다. Swift 검사만 하려면 `bash tools/launcher-test/test-ui.sh`를 실행하세요.
 - 실제 엔진 설치 후 `python3 tools/transaction-test/run.py`로 [로컬 통신 시험](tools/transaction-test/README.md)을 실행할 수 있습니다. 두 가지 전송 형식으로 세션, 조회, 더미 제출과 한글 파일 첨부를 확인합니다. 실제 학사 시스템의 접수 여부나 개별 메뉴 권한을 시험하지 않습니다.
+- [팝업 시험](tools/popup-test/README.md)은 계정 없이 입력란과 버튼이 바뀔 때 창 활성화·그리기 요청·종료를 확인합니다. 화면의 순간적인 깜빡임을 픽셀로 판정하지는 않습니다.
 
 ## 개발자용
 
@@ -142,10 +153,13 @@ mac/Sources/                   Swift(AppKit) 런처: 상태 표시 · 설치 · 
 mac/Resources/xpl.sh           Wine 설치 · 엔진 추출 · 글꼴 설정 · 실행 (bash 3.2 호환)
 mac/Resources/fonts/           나눔고딕 (SIL OFL 1.1), 백묵 돋움 (Baekmuk License)
 mac/Icon/AppIcon.png           tools/make_icon.py 로 생성
+tools/popup-test/              입력 및 마우스 상태 변경 시 추가 창 갱신 시험
 tools/font-test/               글꼴 테스트 화면(XPLATFORM 폼)과 윈도우 기준 캡처 스크립트
 tools/linux-wine-test/         Docker(Linux Wine)로 xpl.sh · 글꼴 테스트 검증
 .github/workflows/             macOS 빌드(DMG → Releases latest), macOS Wine 실행 테스트
 ```
+
+실행기 스크립트에서도 `XPL_GRAPHICS=buffered`나 `XPL_GRAPHICS=classic`으로 표시 방식을 선택할 수 있습니다. 독립 환경에서 `XPL_PREFIX` 또는 `XPL_WINE`을 직접 지정한 시험에는 기본적으로 기존 폴더 구조를 사용합니다.
 
 학교의 정적 파일이 바뀌면 `mac/Resources/xpl.sh`의 `prepare_smooth_fonts`에서 새 원본의 경로와 스크립트, 글꼴 선언을 검토한 뒤 해시를 갱신합니다. 원본 실행과 비교할 때는 `XPL_FONT_SMOOTHING=off`를 사용합니다. `XPL_XADL`로 지정한 별도 테스트 화면에는 학교용 스타일 변환을 적용하지 않습니다.
 

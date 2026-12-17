@@ -18,7 +18,11 @@ ROOT = HERE.parents[1]
 XPL = ROOT / "mac/Resources/xpl.sh"
 WORK = ROOT / "out/work/transactions"
 SOURCE = Path(os.environ.get("XPL_HOME", Path.home() / "Library/Application Support/SCHInfo"))
-WINE = Path(os.environ.get("XPL_WINE", SOURCE / "wine/Wine Stable.app/Contents/Resources/wine/bin/wine"))
+BUFFERED = SOURCE / "graphics-11.23"
+MODERN = BUFFERED / "wine/Wine Devel.app/Contents/Resources/wine/bin/wine"
+LEGACY = SOURCE / "wine/Wine Stable.app/Contents/Resources/wine/bin/wine"
+MODE = os.environ.get("XPL_GRAPHICS", "buffered" if MODERN.is_file() else "classic")
+WINE = Path(os.environ.get("XPL_WINE", MODERN if MODE == "buffered" else LEGACY)).resolve()
 WINESERVER = WINE.with_name("wineserver")
 ENGINE = Path("drive_c/Program Files (x86)/TOBESOFT/XPLATFORM/SCH")
 COMPONENT = Path("AppData/LocalLow/TOBESOFT/XPLATFORM/SCH/Component/XComCmp.dll")
@@ -74,18 +78,24 @@ def prepare(home, env, server, binary):
     prefix = home / "prefix"
     subprocess.run([WINE, "wineboot", "--init"], env=env, check=True, timeout=90)
     subprocess.run([WINESERVER, "-w"], env=env, check=True, timeout=30)
-    user = next(d for d in (prefix / "drive_c/users").iterdir() if d.is_dir() and d.name.lower() != "public")
+    user = next(d for d in (prefix / "drive_c/users").iterdir() if d.is_dir() and not d.is_symlink()
+                and d.name.lower() not in {"default", "default user", "all users", "public"})
     docs = user / "Documents"
     if docs.is_symlink() or prefix not in docs.resolve().parents:
         raise RuntimeError("Wine 문서 폴더가 시험 환경 밖에 있습니다.")
     docs.mkdir(exist_ok=True)
     (docs / FILE).write_bytes(DATA)
+    source = next((root / "prefix" for root in (BUFFERED, SOURCE)
+                   if (root / "prefix" / ENGINE / "XPlatform.exe").is_file()
+                   and (root / "prefix/drive_c/users" / user.name / COMPONENT).is_file()), None)
+    if source is None:
+        raise RuntimeError("설치한 앱에서 한 번 로그인 화면까지 열어 주세요.")
     (prefix / ENGINE).mkdir(parents=True)
     for name in ("XPlatform.exe", "XPlatformLib92.dll", "XBasicLib92.dll", "XClassLib92.dll",
                  "XHttpLib92.dll", "XMemPoolLib92.dll", "default.xtheme"):
-        shutil.copyfile(SOURCE / "prefix" / ENGINE / name, prefix / ENGINE / name)
+        shutil.copyfile(source / ENGINE / name, prefix / ENGINE / name)
     (user / COMPONENT).parent.mkdir(parents=True)
-    shutil.copyfile(SOURCE / "prefix/drive_c/users" / user.name / COMPONENT, user / COMPONENT)
+    shutil.copyfile(source / "drive_c/users" / user.name / COMPONENT, user / COMPONENT)
     # 글꼴 보정 때와 같이 시작 파일과 스타일은 로컬, 화면과 업무 요청은 서버에서 처리합니다.
     form = prefix / "drive_c/SCHInfoDisplay"
     form.mkdir()
@@ -143,7 +153,7 @@ def test(binary):
     with TemporaryDirectory(dir=WORK, prefix=mode + "-") as directory, HTTPServer(("127.0.0.1", 0), Mock) as server:
         home = Path(directory)
         env = {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
-        env.update(HOME=directory, TMPDIR=directory, XPL_WINE=str(WINE), XPL_HOME=directory,
+        env.update(HOME=directory, TMPDIR=directory, XPL_GRAPHICS="classic", XPL_WINE=str(WINE), XPL_HOME=directory,
                    XPL_PREFIX=str(home / "prefix"), WINEPREFIX=str(home / "prefix"), WINEDEBUG="-all",
                    LANG="ko_KR.UTF-8", LC_ALL="ko_KR.UTF-8", WINEDLLOVERRIDES="winemenubuilder.exe=d",
                    MVK_CONFIG_LOG_LEVEL="0", XPL_XADL=r"C:\SCHInfoDisplay\Local.xadl", XPL_KEY="txntest")
@@ -167,7 +177,7 @@ def test(binary):
 
 
 if __name__ == "__main__":
-    if not WINE.is_file() or not WINESERVER.is_file() or not (SOURCE / "prefix" / ENGINE / "XPlatform.exe").is_file():
+    if not WINE.is_file() or not WINESERVER.is_file() or not any((d / "prefix" / ENGINE / "XPlatform.exe").is_file() for d in (BUFFERED, SOURCE)):
         raise SystemExit("Wine과 XPLATFORM 설치가 필요합니다. XPL_HOME과 XPL_WINE 경로를 확인해 주세요.")
     WORK.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=2) as pool:

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FDL version="1.4">
+  <TypeDefinition url="typedef.xml"/>
+  <Form id="Local" classname="Local" position="absolute 0 0 500 240" titletext="자체 팝업 시험" onload="startTest" ontimer="beginPopup">
+    <Layouts><Layout/></Layouts>
+    <Script type="xscript4.0"><![CDATA[
+function startTest(obj:Form, e:LoadEventInfo) {
+    this.setTimer(1, 100);
+}
+function finished() {
+    transaction("closed", "Mock::closed", "", "", "DONE=" + gv_Finished, "exitTest", true, 0, false);
+}
+function exitTest(id, code, message) {
+    application.exit();
+}
+function beginPopup(obj:Form, e:TimerEventInfo) {
+    if (e.timerid == 5) {
+        if (gv_Finished == "Y") {
+            this.killTimer(5);
+            finished();
+        }
+        return;
+    }
+    this.killTimer(1);
+    var x = @MANUAL@ ? 120 : -12000;
+    var panel = new ChildFrame("ChildProbe", x, x, x + 470, x + 200, "Base::Child.xfdl");
+    panel.layered = @LAYERED@;
+    panel.style.border.width = "0";
+    panel.showstatusbar = false;
+    panel.autosize = true;
+    panel.showtitlebar = false;
+    if (@MODELESS@) {
+        panel.showModeless(this.getOwnerFrame(), "");
+        this.setTimer(5, 80);
+    } else {
+        panel.showModal(this.getOwnerFrame(), "");
+        finished();
+    }
+}
+]]></Script>
+  </Form>
+</FDL>

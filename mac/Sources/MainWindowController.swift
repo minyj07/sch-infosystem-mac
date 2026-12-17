@@ -8,19 +8,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var busy = false
     private var holdUntil = Date.distantPast
     private var statusTimer: Timer?
+    private var statusRevision = 0
+    private var polling = false
 
     private let statusLabel = NSTextField(labelWithString: "상태 확인 중...")
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
     private let progressBar = NSProgressIndicator()
+    private let tools = NSPopUpButton(frame: .zero, pullsDown: true)
     private var setupButton: NSButton!
     private var launchButton: NSButton!
     private var boldTextBox: NSButton!
     private var smoothTextBox: NSButton!
+    private var graphicsBox: NSButton!
 
     init(engine: Engine, openLmsPage: @escaping (LmsDashDestination) -> Void = LmsDashMenu.open) {
         self.engine = engine
         self.openLmsPage = openLmsPage
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 344),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 408),
                               styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = Config.appTitle
@@ -78,8 +82,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         fontOptions.orientation = .horizontal
         fontOptions.spacing = 16
 
-        let tools = NSPopUpButton(frame: .zero, pullsDown: true)
+        let graphics = NSButton(checkboxWithTitle: "팝업 깜빡임 줄이기",
+                                target: self, action: #selector(graphicsChanged(_:)))
+        graphics.state = Settings.bufferedGraphics ? .on : .off
+        graphicsBox = graphics
+        let graphicsHelp = NSTextField(wrappingLabelWithString:
+            "켜면 Wine 11.23을 별도 환경에서 사용합니다. 기존 Wine 11.0 설정으로 돌아가려면 종합정보시스템을 종료한 뒤 이 옵션을 끄세요.")
+        graphicsHelp.font = .systemFont(ofSize: 12)
+        graphicsHelp.textColor = .secondaryLabelColor
+        graphics.setAccessibilityHelp(graphicsHelp.stringValue)
+
         tools.addItem(withTitle: "문제 해결")
+        tools.menu?.autoenablesItems = false
         let toolItems: [(String, Selector)] = [
             ("엔진 강제 종료", #selector(stopClicked)),
             ("로그 파일 보기", #selector(showLogClicked)),
@@ -109,13 +123,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         reports.setAccessibilityHelp("Mac용 LMS Dash에서 수강신청 확인서와 시간표의 학기를 선택합니다.")
 
         let stack = NSStackView(views: [title, statusLabel, detailLabel, progressBar, buttons, launchOnOpen,
-                                       fontOptions, separator, reportTitle, reportHelp, reports])
+                                       fontOptions, graphics, graphicsHelp, separator, reportTitle, reportHelp, reports])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
         stack.setCustomSpacing(4, after: statusLabel)
         stack.setCustomSpacing(4, after: progressBar)
-        stack.setCustomSpacing(14, after: fontOptions)
+        stack.setCustomSpacing(4, after: graphics)
+        stack.setCustomSpacing(14, after: graphicsHelp)
         stack.setCustomSpacing(4, after: reportTitle)
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -127,6 +142,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor),
             detailLabel.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -48),
             progressBar.widthAnchor.constraint(equalTo: detailLabel.widthAnchor),
+            graphicsHelp.widthAnchor.constraint(equalTo: detailLabel.widthAnchor),
             separator.widthAnchor.constraint(equalTo: detailLabel.widthAnchor),
             reportHelp.widthAnchor.constraint(equalTo: detailLabel.widthAnchor),
         ])
@@ -146,12 +162,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func statusTimerFired() {
-        refresh(nil)
+        guard !busy, !polling else { return }
+        refresh(nil, periodic: true)
     }
 
-    private func refresh(_ then: (() -> Void)?) {
+    private func refresh(_ then: (() -> Void)?, periodic: Bool = false) {
+        // 환경 전환 전의 주기적 확인 결과가 새 설치·실행 상태를 덮지 않도록 한다.
+        statusRevision += 1
+        let revision = statusRevision
+        if periodic { polling = true } else { setBusy(true) }
         engine.status { [weak self] status in
             guard let self = self else { return }
+            if periodic { self.polling = false }
+            guard revision == self.statusRevision else { return }
+            if periodic && self.busy { return }
+            self.busy = false
             self.status = status
             self.updateUI()
             then?()
@@ -159,32 +184,48 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func updateUI() {
-        let ready = status.ready
-        setupButton.isHidden = ready
-        launchButton.isHidden = !ready
-        setupButton.isEnabled = !busy
-        launchButton.isEnabled = !busy && !status.running
+        let needsSetup = !status.ready && !status.running
+        let idle = !busy && !status.running
+        setupButton.isHidden = !needsSetup
+        launchButton.isHidden = needsSetup
+        setupButton.isEnabled = idle && needsSetup
+        launchButton.isEnabled = idle && status.ready
+        graphicsBox.isEnabled = idle
         boldTextBox.isEnabled = !busy
         smoothTextBox.isEnabled = !busy
-        setupButton.keyEquivalent = ready ? "" : "\r"
-        launchButton.keyEquivalent = ready ? "\r" : ""
+        tools.isEnabled = !busy
+        for item in tools.itemArray {
+            if item.action == #selector(stopClicked) {
+                item.isEnabled = status.running && !status.otherRunning
+            } else if item.action == #selector(resetClicked) {
+                item.isEnabled = idle && (status.prefix || status.engine)
+            } else if item.action == #selector(wineConfigClicked) {
+                item.isEnabled = idle && status.wine && status.prefix
+            }
+        }
+        setupButton.keyEquivalent = needsSetup ? "\r" : ""
+        launchButton.keyEquivalent = needsSetup ? "" : "\r"
+        setupButton.title = status.rosetta == "missing" ? "Rosetta 설치" : "설치 시작"
 
         // 진행 중인 작업이나 잠시 띄워 둔 안내가 있으면 문구를 덮어쓰지 않습니다.
         guard !busy, Date() >= holdUntil else { return }
-        if !ready {
+        if status.otherRunning {
+            show("다른 Wine 환경에서 실행 중",
+                 "작업을 저장하고 열려 있는 종합정보시스템 창을 정상 종료해 주세요. 종료하면 선택한 환경으로 전환할 수 있습니다.")
+        } else if status.running {
+            show("종합정보시스템 실행 중", "창이 안 보이면 Dock에서 Wine 아이콘을 눌러 보세요. 이 창은 닫아도 됩니다.")
+        } else if needsSetup {
             if status.rosetta == "missing" {
-                setupButton.title = "Rosetta 설치"
                 show("Rosetta 2 설치가 필요합니다",
                      "Apple Silicon Mac에서 윈도우용 프로그램을 실행하려면 Rosetta 2가 필요합니다. 버튼을 누르면 관리자 암호를 물은 뒤 설치합니다.")
             } else {
-                setupButton.title = "설치 시작"
+                let size = Settings.bufferedGraphics ? 226 : 185
+                let packages = status.wine ? "XPLATFORM 엔진" : "\(Settings.wineName)(약 \(size)MB)과 XPLATFORM 엔진"
                 show("처음 한 번 설치가 필요합니다",
-                     "Wine(윈도우 호환 실행 환경, 약 190MB)과 학교 서버의 XPLATFORM 엔진을 내려받아 설치합니다. 인터넷 속도에 따라 몇 분 걸립니다.")
+                     "‘설치 시작’을 누르면 \(packages)을 설치합니다. 다른 환경의 설정은 유지됩니다.")
             }
-        } else if status.running {
-            show("종합정보시스템 실행 중", "창이 안 보이면 Dock에서 Wine 아이콘을 눌러 보세요. 이 창은 닫아도 됩니다.")
         } else {
-            show("준비됨", "‘종합정보시스템 실행’을 누르면 종합정보시스템 로그인 화면이 뜹니다.")
+            show("준비됨", "‘종합정보시스템 실행’을 누르면 \(Settings.wineName)에서 로그인 화면이 열립니다.")
         }
     }
 
@@ -207,7 +248,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     // MARK: - 설치
 
     @objc private func setupClicked() {
-        guard !busy else { return }
+        guard !busy, !status.ready, !status.running else { return }
         if status.rosetta == "missing" {
             installRosetta()
             return
@@ -290,6 +331,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
              "다음에 종합정보시스템을 실행할 때 적용됩니다.", seconds: 6)
     }
 
+    @objc private func graphicsChanged(_ sender: NSButton) {
+        guard !busy, !status.running else {
+            sender.state = Settings.bufferedGraphics ? .on : .off
+            return
+        }
+        Settings.bufferedGraphics = sender.state == .on
+        holdUntil = .distantPast
+        status = EngineStatus()
+        show("상태 확인 중...", "\(Settings.wineName) 환경의 설치 상태를 확인합니다.")
+        refresh(nil)
+    }
+
     @objc private func reportsClicked() {
         openLmsPage(.reports)
     }
@@ -297,6 +350,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     // MARK: - 문제 해결
 
     @objc private func stopClicked() {
+        guard !busy, status.running, !status.otherRunning else { return }
+        setBusy(true)
         engine.stop { [weak self] in
             self?.hold("엔진을 종료했습니다", "", seconds: 5)
             self?.refresh(nil)
@@ -313,13 +368,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func wineConfigClicked() {
+        guard !busy, !status.running, status.wine, status.prefix else { return }
         engine.openWineConfig()
     }
 
     @objc private func resetClicked() {
+        guard !busy, !status.running else { return }
         let confirm = NSAlert()
-        confirm.messageText = "Wine 환경을 초기화할까요?"
-        confirm.informativeText = "설치된 엔진과 캐시가 지워지고, 다음에 설치를 다시 진행합니다. 내려받은 Wine 은 그대로 둡니다."
+        confirm.messageText = "\(Settings.wineName) 환경을 초기화할까요?"
+        confirm.informativeText = "선택한 환경의 설정, 엔진과 캐시가 지워지며 다음 실행 전 재설치가 필요합니다. 내려받은 Wine과 다른 환경의 설정은 유지됩니다."
         confirm.alertStyle = .warning
         confirm.addButton(withTitle: "초기화")
         confirm.addButton(withTitle: "취소")

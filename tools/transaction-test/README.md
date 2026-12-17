@@ -2,6 +2,8 @@
 
 Mac에서 앱을 설치하고 로그인 화면까지 한 번 연 뒤, 저장소 루트에서 `python3 tools/transaction-test/run.py`를 실행합니다. Python 3.9 이상과 기존 설치의 Wine, XPLATFORM, XComCmp.dll이 필요합니다. 다른 설치 경로는 `XPL_HOME`(설치 폴더)과 `XPL_WINE`(wine 실행 파일)으로 지정합니다.
 
+`XPL_GRAPHICS=classic`은 기존 환경의 Wine 11.0, `XPL_GRAPHICS=buffered`는 새 환경의 Wine 11.23을 선택합니다. 실행 파일을 직접 지정한 경우 `XPL_WINE`이 우선합니다.
+
 실제 엔진을 임시 Wine 환경 두 개에서 병렬로 실행합니다. 하나는 XML, 다른 하나는 압축 이진 형식으로 조회와 제출 요청을 보냅니다. 두 시험 모두 127.0.0.1의 별도 포트에서 다음 항목을 확인합니다.
 
 - 로컬 시작 파일과 글꼴 스타일을 사용해도 실제 화면과 테마는 모의 서버에서 받아오고, 조회·제출 요청의 `Referer`는 해당 화면 주소로 유지되는지 확인합니다.

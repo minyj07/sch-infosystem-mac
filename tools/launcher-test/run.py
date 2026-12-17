@@ -291,6 +291,93 @@ def running(app):
     raise AssertionError("엔진 종료 후에도 실행 차단됨")
 
 
+
+def template_profiles(app):
+    users = app.prefix / "drive_c/users"
+    for name in ("All Users", "Default", "default user", "PUBLIC"):
+        (users / name).mkdir()
+    (users / "aaa-other-name").mkdir()
+    app.success(app.launch(USER="test"))
+    assert not any((d / "AppData").exists() for d in users.iterdir() if d.name != "test")
+
+
+def buffered_app(app):
+    target = app.home / "graphics-11.23"
+    target.mkdir(exist_ok=True)
+    other = Launcher(target)
+    engine = target / "wine/Wine Devel.app/Contents/Resources/wine/bin"
+    (target / "wine").rename(target / "stub")
+    engine.mkdir(parents=True)
+    (target / "stub").rename(engine / "wine")
+    (target / "wineserver").rename(engine / "wineserver")
+    return other
+
+
+def graphics_paths(app):
+    # 주입한 실행 파일이 없으면 새 경로만 사용한다. 안정판으로 몰래 돌아가지 않는다.
+    missing = app.call("status", XPL_WINE="")
+    assert {"wine=missing", "engine=missing", "graphics=buffered"} <= set(missing.stdout.splitlines())
+    classic = app.call("status", XPL_GRAPHICS="classic")
+    assert {"wine=ok", "engine=ok", "graphics=classic"} <= set(classic.stdout.splitlines())
+    modern = buffered_app(app)
+    status = app.call("status", XPL_WINE="")
+    assert "wine=ok" in status.stdout and "Wine Devel.app/" in status.stdout
+    modern.success(app.launch(XPL_WINE=""))
+    assert not app.config.exists() and not (app.home / "imported.reg").exists()
+    assert not (app.home / "requests").exists()
+    assert app.call("status", XPL_GRAPHICS="invalid").returncode != 0
+
+
+def independent_profiles(app, start):
+    modern = buffered_app(app)
+    new_args = dict(XPL_GRAPHICS="buffered", XPL_WINE="")
+    old_args = dict(XPL_GRAPHICS="classic")
+    active, inactive, args, other_args = ((modern, app, new_args, old_args) if start == "buffered"
+                                          else (app, modern, old_args, new_args))
+    try:
+        active.success(app.launch(HOLD_ENGINE="1", **args))
+        assert "other_running=no" in app.call("status", **args).stdout
+        check = app.call("status", **other_args)
+        assert {"other_running=yes", "running=yes"} <= set(check.stdout.splitlines())
+        for command in ("launch", "setup", "reset"):
+            inactive.failure(app.call(command, **other_args))
+        assert not (inactive.home / "imported.reg").exists()
+        assert not (inactive.home / "requests").exists()
+    finally:
+        (active.home / "closed").touch()
+    for _ in range(35):
+        if "running=no" in app.call("status", **other_args).stdout.splitlines():
+            break
+        time.sleep(0.02)
+    inactive.success(app.launch(**other_args))
+    assert active.config.exists()
+
+
+def pre_update(app):
+    # 이전 1.1.1 실행기는 개별 prefix에만 잠금을 둔다.
+    import fcntl
+    modern = buffered_app(app)
+    with (app.prefix / ".xpl-launch.lock").open("ab") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert "other_running=yes" in app.call("status", XPL_WINE="").stdout
+        modern.failure(app.launch(XPL_WINE=""))
+    modern.success(app.launch(XPL_WINE=""))
+
+
+def missing_runtime(app):
+    modern = buffered_app(app)
+    (modern.home / "wine/Wine Devel.app/Contents/Resources/wine/bin/wineserver").unlink()
+    assert "wine=missing" in app.call("status", XPL_WINE="").stdout
+    modern.failure(app.launch(XPL_WINE=""))
+
+
+def unsafe_environment(app):
+    target = app.home / "unrelated"
+    target.mkdir()
+    (app.home / "graphics-11.23").symlink_to(target, target_is_directory=True)
+    assert app.call("setup", XPL_WINE="").returncode != 0 and not list(target.iterdir())
+
+
 def test(case):
     name, check = case
     with tempfile.TemporaryDirectory(prefix="실행 검사 ", dir=OUT) as tmp:
@@ -303,6 +390,13 @@ def test(case):
 
 if __name__ == "__main__":
     cases = {
+        "Wine 사용자와 Default 템플릿 구분": template_profiles,
+        "이중 버퍼 기본값 · 독립 Wine 경로": graphics_paths,
+        "이전 버전 실행 중 중복 방지": pre_update,
+        "기존 환경 실행 중 이중 버퍼 진입 차단": lambda app: independent_profiles(app, "classic"),
+        "이중 버퍼 실행 중 기존 환경 진입 차단": lambda app: independent_profiles(app, "buffered"),
+        "대응 wineserver가 없을 때 설치 필요": missing_runtime,
+        "별도 환경의 심볼릭 링크 거부": unsafe_environment,
         "공식 주소만 전달 · 글꼴 업데이트": fonts,
         "기존 설치본의 보통 굵기 · macOS TTC 연결 갱신": migrate_settings,
         "레지스트리 실패 후 재시도 · 보통 굵기": retry,

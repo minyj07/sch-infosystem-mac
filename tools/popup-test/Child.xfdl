@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FDL version="1.4">
+  <TypeDefinition url="typedef.xml"/>
+  <Form id="ChildProbe" classname="ChildProbe" position="absolute 0 0 470 200" titletext="SCH 로컬 팝업 시험" onload="loaded" ontimer="step" onactivate="activated" ondeactivate="deactivated">
+    <Layouts><Layout>
+      <Static id="title" position="absolute 18 8 450 32" text="모의 창 · 실제 답안이나 개인정보를 입력하지 마세요."/>
+      <Static id="label" position="absolute 18 30 450 52" text="시험용 문구 입력"/>
+      <TextArea id="field" position="absolute 18 54 450 114" maxlength="200" readonly="@READONLY@" ontextchanged="updateLength"/>
+      <Button id="button" position="absolute 18 126 176 168" text="마우스를 올려 보세요" onmouseenter="highlight" onmouseleave="restore"/>
+      <Button id="quit" position="absolute 188 126 450 168" text="시험 종료 (60초 후 자동 종료)" onclick="finish"/>
+    </Layout></Layouts>
+    <Script type="xscript4.0"><![CDATA[
+var ticks = 0;
+var active = 0;
+var lost = 0;
+var changes = 0;
+var colors = 0;
+var closing = false;
+function activated(obj,e) { active++; }
+function deactivated(obj,e) { lost++; }
+function updateLength(obj:TextArea, e:TextChangedEventInfo) { label.text = obj.getLength() + " / 200"; }
+function highlight() { button.style.background = "#f0fafbff"; }
+function restore() { button.style.background = "#95cceeff"; }
+function loaded(obj:Form, e:LoadEventInfo) {
+    transaction("ready", "Mock::ready", "", "", "READY=Y", "returned", true, 0, false);
+}
+function returned(id, code, message) {
+    if (code != 0) { application.exit(); return; }
+    if (id == "ready") this.setTimer(2, @MANUAL@ ? 60000 : 60);
+    if (id == "complete") {
+        gv_Finished = "Y";
+        this.close("DONE");
+    }
+}
+function finish() {
+    if (closing) return;
+    closing = true;
+    this.killTimer(2);
+    var counts = "CHANGES=" + changes + " COLORS=" + colors + " ACTIVATED=" + active + " LOST=" + lost;
+    transaction("complete", "Mock::complete", "", "", counts, "returned", true, 0, false);
+}
+function step(obj:Form, e:TimerEventInfo) {
+    if (@MANUAL@) { finish(); return; }
+    ticks++;
+    if (ticks >= 6 && ticks < 18) {
+        field.value = "예시 문구 " + ticks;
+        label.text = "입력 시험 " + ticks;
+        if (field.value == "예시 문구 " + ticks) changes++;
+    } else if (ticks >= 18 && ticks < 30) {
+        if (ticks % 2) highlight();
+        else restore();
+        colors++;
+    } else if (ticks == 35) {
+        finish();
+    }
+}
+]]></Script>
+  </Form>
+</FDL>

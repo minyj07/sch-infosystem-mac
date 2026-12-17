@@ -50,8 +50,11 @@ jobs:
             mkdir -p /tmp/old
             git archive "$COMPARE_REF" mac/Resources | tar -x -C /tmp/old --strip-components=2
             echo "SETUP_XPL=/tmp/old/xpl.sh" >> "$GITHUB_ENV"
+            echo "XPL_GRAPHICS=classic" >> "$GITHUB_ENV"
+            echo "XPL_WINE_URL=https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-macos-x64.tar.xz" >> "$GITHUB_ENV"
           else
             echo "SETUP_XPL=$XPL" >> "$GITHUB_ENV"
+            echo "SUPPORT=$SUPPORT/graphics-11.23" >> "$GITHUB_ENV"
           fi
 
       - name: 설치 (xpl.sh setup)
@@ -73,6 +76,9 @@ jobs:
 
       - name: 임시 Wine 환경 두 개에서 로컬 조회와 더미 제출 및 첨부 검사
         run: python3 tools/transaction-test/run.py
+
+      - name: 한국어 팝업 입력과 그림 갱신 검사
+        run: python3 tools/popup-test/run.py
 
       - name: 글꼴 테스트 화면 캡처
         run: |

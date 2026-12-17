@@ -22,4 +22,11 @@ enum Settings {
         get { defaults.object(forKey: "smoothText") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "smoothText") }
     }
+
+    static var bufferedGraphics: Bool {
+        get { defaults.object(forKey: "bufferedGraphics") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "bufferedGraphics") }
+    }
+
+    static var wineName: String { bufferedGraphics ? "Wine 11.23" : "Wine 11.0" }
 }
